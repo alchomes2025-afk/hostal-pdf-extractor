@@ -31,6 +31,7 @@ TABLA = {
     a.LIMPIEZA_CALENDARIO: {"limpieza"},
     a.LIMPIEZA_MARCAR: {"limpieza"},
     a.SISTEMA: {"propietario"},
+    a.CONTACTO_HUESPED: {"propietario", "gestor", "gestor_primavera"},
 }
 
 

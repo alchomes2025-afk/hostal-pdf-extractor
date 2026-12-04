@@ -47,10 +47,11 @@ LIMPIEZA_CALENDARIO = "limpieza.calendario"    # el calendario ocupado/libre de 
 LIMPIEZA_MARCAR = "limpieza.marcar"
 IDENTIFICAR = "acceso.identificar_dispositivo"  # decir si un dispositivo es de Ione o de Adrián (solo el propietario)
 PRIMAVERA = "propiedad.primavera"              # ver cualquier cosa de La Casa de la Primavera: calendario, reservas, asistente, incidencias, emergencias
+CONTACTO_HUESPED = "huespedes.contacto"      # el asistente puede dar el correo de un huésped (propietario, 2486 y 9999; no el sustituto)
 SISTEMA = "sistema.diagnostico"                # rutas de diagnóstico y mantenimiento (/logs, /test-*, /debug-*, /fix-zero-prices…)
 
 TODOS = (CALENDARIO, RESERVAS, PRECIOS, ASISTENTE, ASISTENTE_COMPLETO, FINANZAS_PRIMAVERA, FINANZAS_HOSTAL, FACTURAS, EMERGENCIA, EMERGENCIA_SIN_PIN,
-         EMERGENCIA_VER_PIN, OPERATIVA, ENTRENAMIENTO, HISTORIAL, INCIDENCIAS_VER, LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR, SISTEMA, PRIMAVERA, IDENTIFICAR)
+         EMERGENCIA_VER_PIN, OPERATIVA, ENTRENAMIENTO, HISTORIAL, INCIDENCIAS_VER, LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR, SISTEMA, PRIMAVERA, IDENTIFICAR, CONTACTO_HUESPED)
 
 
 @dataclass(frozen=True)
@@ -68,7 +69,7 @@ class Perfil:
         return permiso in self.permisos
 
 
-_GESTOR = frozenset({CALENDARIO, RESERVAS, ASISTENTE})
+_GESTOR = frozenset({CALENDARIO, RESERVAS, ASISTENTE, CONTACTO_HUESPED})
 
 PERFILES = {
     "propietario": Perfil("propietario", "Propietario (Ione y Adrián)", frozenset(p for p in TODOS if p not in (LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR)),
@@ -76,7 +77,7 @@ PERFILES = {
     "gestor_primavera": Perfil("gestor_primavera", "Gestor de la Casa de la Primavera", _GESTOR | {PRECIOS, FINANZAS_PRIMAVERA, FINANZAS_HOSTAL, PRIMAVERA, INCIDENCIAS_VER},
                                nombre_fijo="Hermann"),
     "gestor": Perfil("gestor", "Gestor", _GESTOR, pregunta_nombre=True),
-    "sustituto": Perfil("sustituto", "Sustituto de Ione", _GESTOR | {EMERGENCIA, EMERGENCIA_VER_PIN, OPERATIVA}, auditado=True, pide_nombre=True),
+    "sustituto": Perfil("sustituto", "Sustituto de Ione", (_GESTOR - {CONTACTO_HUESPED}) | {EMERGENCIA, EMERGENCIA_VER_PIN, OPERATIVA}, auditado=True, pide_nombre=True),
     "limpieza": Perfil("limpieza", "Limpieza", frozenset({LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR})),
 }
 
