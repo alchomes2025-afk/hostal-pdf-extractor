@@ -36,13 +36,14 @@ def _es_expedia(e):
 def _sin_mensajeria(e):
     """Motivo (str) por el que el huésped NO va a recibir solo el enlace de check-in; None si lo recibe.
       · Expedia por su red de afiliados / B2B: la plataforma no admite mensajes.
-      · CUALQUIER otra reserva de Expedia (decidido por Adrián el 2026-12-04): Beds24 no le manda el mensaje automático con el enlace
-        (comprobado: ni las reservas normales de Expedia lo reciben, al contrario que las de Booking), así que hay que enviárselo a mano."""
+      · CUALQUIER otra reserva de Expedia (decidido por Adrián el 2026-12-04): su mensajería interna (la plantilla de Expedia Partner Central,
+        no un envío desde Beds24, que no se usa) no está llegando a los huéspedes (caso de Mustafa Sevim, 3-dic: no la recibió), así que hay
+        que enviarles el enlace a mano. Los mensajes de Booking, Airbnb, Trip y Holidu sí van bien."""
     referer = (e.get("referer") or "").strip().lower()
     if any(f in referer for f in REFERERS_SIN_MENSAJES):
         return f"reserva por «{e.get('referer')}»: la plataforma no admite mensajes"
     if _es_expedia(e):
-        return "reserva de Expedia: el mensaje automático con el enlace de check-in no se envía en Expedia"
+        return "reserva de Expedia: su mensajería interna no está llegando a los huéspedes"
     return None
 
 
