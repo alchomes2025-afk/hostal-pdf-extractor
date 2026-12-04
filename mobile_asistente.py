@@ -741,6 +741,80 @@ def _t_buscar_huesped(a, ctx):
     return {"total": len(filas), "huespedes": filas[:MAX_LISTADO]}
 
 
+def _t_historial_mensajes(a, ctx):
+    """¿Se le mandó el enlace de check-in a esta reserva? Resume los mensajes de Beds24 SIN pasar su texto (es del huésped o de la plataforma: dato no fiable y personal)."""
+    from services import diagnosticos
+    reserva = str(a.get("reserva") or "").strip()
+    if not reserva:
+        raise ErrorHerramienta("Falta el número de reserva de Beds24")
+    conocida = False
+    for clave in (["hostal", "primavera"] if _PRIMAVERA_PERMITIDA.get() else ["hostal"]):
+        d = _datos(_ids_propiedad(clave))
+        if any(str(r["id"]) == reserva for r in d["reservas"]):
+            conocida = True
+            break
+    if not conocida:
+        raise ErrorHerramienta("No encuentro esa reserva (o no tienes acceso a ella)")
+    try:
+        bruto = diagnosticos.historial_mensajes(reserva)
+    except Exception as e:
+        logger.error(f"[asistente] historial_mensajes: {e}")
+        raise ErrorHerramienta("Beds24 no ha respondido con los mensajes. Vuelve a intentarlo en un momento.")
+    lista = bruto.get("data") if isinstance(bruto, dict) else bruto
+    filas, enlaces = [], 0
+    for m in (lista if isinstance(lista, list) else []):
+        if not isinstance(m, dict):
+            continue
+        texto = str(m.get("message") or m.get("text") or "")
+        lleva_enlace = "alc-homes-checkin" in texto or "check-in" in texto.lower() and "http" in texto.lower()
+        enlaces += 1 if lleva_enlace else 0
+        filas.append({"cuando": str(m.get("time") or m.get("created") or m.get("date") or "")[:19], "de": str(m.get("source") or m.get("from") or "?")[:20],
+                      "caracteres": len(texto), "lleva_enlace_checkin": lleva_enlace})
+    return {"reserva": reserva, "total_mensajes": len(filas), "con_enlace_de_checkin": enlaces, "mensajes": filas[:20],
+            "nota": "No se muestra el texto de los mensajes; solo cuándo se enviaron, de quién y si llevan el enlace de check-in."}
+
+
+def _t_calendario_beds24(a, ctx):
+    """Disponibilidad y precio de una habitación tal como los tiene Beds24 (lo que ven los canales)."""
+    from services import diagnosticos
+    texto = _norm(a.get("habitacion"))
+    if not texto:
+        raise ErrorHerramienta("Falta la habitación")
+    candidatas = []
+    for clave in (["hostal", "primavera"] if _PRIMAVERA_PERMITIDA.get() else ["hostal"]):
+        candidatas += _habitaciones(_ids_propiedad(clave))
+    elegidas = [h for h in candidatas if texto == str(h["room_id"]) or texto in _norm(h["nombre"]) or texto in _norm(h["tipo"])]
+    if len(elegidas) != 1:
+        raise ErrorHerramienta("Indica UNA habitación concreta" + (": " + ", ".join(h["nombre"] for h in elegidas[:6]) if elegidas else " (no encuentro esa habitación o no tienes acceso)"))
+    hoy = hoy_madrid()
+    desde = _fecha(a["desde"], "desde") if a.get("desde") else hoy
+    hasta = _fecha(a["hasta"], "hasta") if a.get("hasta") else desde + timedelta(days=60)
+    if hasta < desde:
+        raise ErrorHerramienta("hasta no puede ser anterior a desde")
+    if (hasta - desde).days > 120:
+        raise ErrorHerramienta("El rango máximo es de 120 días")
+    try:
+        r = diagnosticos.calendario_habitacion(elegidas[0]["room_id"], desde.isoformat(), hasta.isoformat())
+    except Exception as e:
+        logger.error(f"[asistente] calendario_beds24: {e}")
+        raise ErrorHerramienta("Beds24 no ha respondido con el calendario. Vuelve a intentarlo en un momento.")
+    rangos = r["rangos"]
+    return {"habitacion": elegidas[0]["nombre"], "consultado": r["consultado"], "total_rangos": len(rangos), "rangos": rangos[:60],
+            "nota": "numAvail 0 = no se puede reservar (ocupada o bloqueada); price1 es el precio de calendario por noche."}
+
+
+def _t_estado_sistema(a, ctx):
+    """Resultado de las comprobaciones del watchdog (sin enviar avisos) y qué variables de Render están puestas (nunca sus valores). Solo con permiso de diagnóstico."""
+    from services import diagnosticos
+    if not ctx.get("sistema", False):
+        raise ErrorHerramienta("Este perfil no tiene acceso al diagnóstico del sistema.")
+    salud = diagnosticos.estado_salud()
+    puestas = diagnosticos.variables_puestas()["puestas"]
+    return {"ok": salud["ok"], "problemas": [{"nivel": p["nivel"], "descripcion": str(p["descripcion"])[:300], "accion": str(p["accion"])[:300]} for p in salud["problemas"]],
+            "variables_de_render": {"puestas": [n for n, v in puestas.items() if v], "faltan": [n for n, v in puestas.items() if not v]},
+            "nota": "Solo se informa de si las variables están puestas, nunca de su valor."}
+
+
 def _t_retraso_rpv(a, ctx):
     stats = rpv_latencia.estadisticas()
     tipica, fiable = rpv_latencia.espera_tipica_min(stats)
@@ -965,7 +1039,7 @@ def _t_pin_envio_codigos(a, ctx):
 
 HERRAMIENTAS = {"buscar_operativa": _t_buscar_operativa, "enlace_parte_emergencia": _t_enlace_parte_emergencia, "preparar_correo_codigos": _t_preparar_correo_codigos, "pin_envio_codigos": _t_pin_envio_codigos, "listar_reservas": _t_listar_reservas, "resumen": _t_resumen, "grafico": _t_grafico, "comparar": _t_comparar,
                 "cancelaciones": _t_cancelaciones, "agenda": _t_agenda, "partes": _t_partes, "disponibilidad": _t_disponibilidad,
-                "parte_huesped": _t_parte_huesped, "retraso_rpv": _t_retraso_rpv, "solapes": _t_solapes, "buscar_huesped": _t_buscar_huesped, "finanzas_mes": _t_finanzas_mes}
+                "parte_huesped": _t_parte_huesped, "retraso_rpv": _t_retraso_rpv, "solapes": _t_solapes, "buscar_huesped": _t_buscar_huesped, "historial_mensajes": _t_historial_mensajes, "calendario_beds24": _t_calendario_beds24, "estado_sistema": _t_estado_sistema, "finanzas_mes": _t_finanzas_mes}
 
 # Descripciones mínimas: este esquema se reenvía al modelo en CADA ronda y Groq limita los tokens por minuto (las fechas son YYYY-MM-DD y
 # las propiedades «hostal»/«primavera»: ya lo explica el prompt del sistema).
@@ -1035,6 +1109,18 @@ TOOLS = [
         {"huesped": {"type": "string", "description": "Nombre o apellido del huésped"}, "en_curso": {"type": "boolean", "description": "Solo los alojados hoy"}, "propiedad": _PROP_OPC},
         []),
     _herramienta(
+        "historial_mensajes",
+        "¿Se le envió el enlace de check-in a una reserva? Resume los mensajes de Beds24 de esa reserva (cuándo, de quién, si llevan el enlace), sin su texto.",
+        {"reserva": {"type": "string", "description": "Número de reserva de Beds24"}}, ["reserva"]),
+    _herramienta(
+        "calendario_beds24",
+        "Disponibilidad y precio por noche de UNA habitación tal como los tiene Beds24 (lo que ven Booking y los demás canales). Máx. 120 días.",
+        {"habitacion": {"type": "string", "description": "Nombre, tipo o número de la habitación"}, "desde": _FECHA, "hasta": _FECHA}, ["habitacion"]),
+    _herramienta(
+        "estado_sistema",
+        "Solo propietario: salud del sistema (Beds24, RPV, iCal, Groq, web de check-in, Firestore) con los problemas y qué hacer, y qué variables de Render están puestas (nunca su valor). No envía avisos.",
+        {}, []),
+    _herramienta(
         "solapes",
         "Reservas de la misma habitación que se pisan ahora mismo (posible sobreventa), con las dos reservas de cada par. Solo lectura.",
         {}, []),
@@ -1088,7 +1174,8 @@ def herramientas_para(ctx):
             and (_emergencia(ctx) or t["function"]["name"] not in HERRAMIENTAS_EMERGENCIA)
             and (con_dinero or t["function"]["name"] != "finanzas_mes")
             and (ctx.get("operativa", True) or t["function"]["name"] != "buscar_operativa")
-            and (ctx.get("contacto", False) or t["function"]["name"] != "buscar_huesped")]
+            and (ctx.get("contacto", False) or t["function"]["name"] != "buscar_huesped")
+            and (ctx.get("sistema", False) or t["function"]["name"] != "estado_sistema")]
 
 
 def ejecutar_herramienta(nombre, argumentos, ctx):
@@ -1269,7 +1356,7 @@ def responder(mensajes, ctx):
     if not ctx.get("alcance_completo", True) and not (ctx.get("es_admin") or ctx.get("finanzas")) and _PREGUNTA_DE_DINERO.search(historial[-1]["content"]):
         return {"ok": True, "respuesta": RESPUESTA_DINERO, "graficos": [], "borradores": []}, 200   # sin acceso a finanzas: ni se consulta al modelo
     ctx = {"es_admin": bool(ctx.get("es_admin")), "finanzas": bool(ctx.get("finanzas")), "pantalla": ctx.get("pantalla"), "graficos": [], "borradores": [],
-           "alcance_completo": bool(ctx.get("alcance_completo", True)), "operativa": bool(ctx.get("operativa", True)), "contacto": bool(ctx.get("contacto", False)),
+           "alcance_completo": bool(ctx.get("alcance_completo", True)), "operativa": bool(ctx.get("operativa", True)), "contacto": bool(ctx.get("contacto", False)), "sistema": bool(ctx.get("sistema", False)),
            "emergencia": _emergencia(ctx), "sin_pin": _sin_pin(ctx), "ver_pin": _ver_pin(ctx),
            "primavera": bool(ctx.get("primavera", True))}
     messages = [{"role": "system", "content": _system(ctx)}] + historial
