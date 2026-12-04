@@ -1,0 +1,280 @@
+[
+  {
+    "id": "sis-estados-checkin",
+    "titulo": "Estados del check-in de un huésped (qué ve en su enlace)",
+    "perfiles": [
+      "propietario",
+      "gestor",
+      "gestor_primavera",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "check-in",
+      "estado",
+      "enlace",
+      "15:00",
+      "pending_early",
+      "pre_checkin",
+      "checkin_pending",
+      "staying",
+      "expired",
+      "tarjeta de bienvenida"
+    ],
+    "orden": 10,
+    "contenido": "El enlace personal de check-in del huésped muestra una pantalla distinta según el estado de su reserva:\n• pre_checkin: todavía no es el momento (antes del día de llegada o el día de llegada antes de las 15:00) y su parte de viajeros NO consta; se le muestra el enlace de RPV para completarlo.\n• pending_early: igual, pero su parte YA consta; solo tiene que esperar a las 15:00 del día de llegada. No ve ningún código.\n• checkin_pending: ya es la hora (desde las 15:00 del día de llegada, o durante la estancia) pero el parte NO consta como completado en RPV; no se le da ningún código hasta que lo complete.\n• staying: parte completado (o RPV no se puede comprobar durante una estancia ya iniciada) y es la hora; ve la tarjeta de bienvenida con su código de habitación, el código común del portal (o de la urbanización en la Casa de la Primavera) y el wifi.\n• expired: la estancia ha terminado (a partir de las 12:00 del día de salida); el enlace ya no da accesos.\nLos códigos solo los entrega el servidor al huésped alojado (staying). El asistente del huésped no recibe ningún código: le remite a la tarjeta de su pantalla."
+  },
+  {
+    "id": "sis-no-recibe-enlace",
+    "titulo": "Un huésped no ha recibido el enlace de check-in",
+    "perfiles": [
+      "propietario",
+      "gestor",
+      "gestor_primavera",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "enlace",
+      "no recibe",
+      "expedia",
+      "mensaje automático",
+      "beds24",
+      "aviso",
+      "booking"
+    ],
+    "orden": 20,
+    "contenido": "Pasos:\n1. Busca la reserva (buscar_huesped o listar_reservas) y mira el canal.\n2. Con historial_mensajes se ve si a esa reserva se le envió algún mensaje con el enlace de check-in (solo cuándo y de quién; no el texto).\n3. Las reservas de Booking reciben el mensaje del anfitrión a los pocos minutos. Las de Expedia no lo reciben (la mensajería interna de Expedia no está llegando): hay que enviarle el enlace a mano. El sistema avisa por WhatsApp (aviso amarillo «Hay que enviar el enlace de check-in a mano») con los datos de la reserva y su ENLACE PERSONAL listo para copiar, para llegadas de hoy a 14 días vista.\n4. Si el huésped no puede hacer el parte aunque tenga el enlace, usa parte_huesped y sigue lo que recomienda.\nSi después de esto sigue sin resolverse, avisa a Ione."
+  },
+  {
+    "id": "sis-parte-rpv",
+    "titulo": "Parte de viajeros y RPV: qué es y cuánto tarda",
+    "perfiles": [
+      "propietario",
+      "gestor",
+      "gestor_primavera",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "parte",
+      "rpv",
+      "registro",
+      "viajeros",
+      "retraso",
+      "pendiente",
+      "incompleto"
+    ],
+    "orden": 30,
+    "contenido": "El parte de viajeros es el registro oficial de huéspedes en RPV (Registro de Partes de Viajeros). Cada huésped lo completa desde el enlace de RPV que le da el check-in. El sistema consulta RPV y ve el estado de cada llegada: recibido, incompleto, pendiente…\nQue una reserva de menos de 24 horas todavía no conste en RPV es normal: las reservas llegan de Beds24 a RPV con algo de retraso (la herramienta retraso_rpv da la mediana real). Si lleva más de un día, avísalo como algo a revisar.\nUn parte «pendiente» o «incompleto» con el huésped ya alojado hay que resolverlo cuanto antes. Si RPV va lento pero el parte consta, es un aviso no crítico.\nPara consultar partes pasados, el asistente llega hasta 62 días atrás; fuera de eso hay que mirar RPV directamente."
+  },
+  {
+    "id": "sis-webhook-rpv",
+    "titulo": "Aviso instantáneo de RPV cuando se completa un parte (webhook)",
+    "perfiles": [
+      "propietario"
+    ],
+    "etiquetas": [
+      "webhook",
+      "rpv",
+      "svix",
+      "tiempo real",
+      "parte completado",
+      "guest_registration"
+    ],
+    "orden": 40,
+    "contenido": "RPV avisa al servidor cuando el parte de una reserva queda completo (evento guest_registration.completed) y otra vez cada vez que se registra alguien más. El aviso va firmado (Svix, un secreto por propiedad guardado en variables de Render, nunca en el código). El aviso NO se toma como dato: solo dice «vuelve a mirar RPV ahora»; el servidor descarta su copia de esa cuenta y vuelve a consultar los partes, así la web de check-in y los avisos ven el parte completado al momento en vez de esperar al sondeo. Los avisos de prueba y los repetidos se ignoran. El sondeo normal sigue como respaldo. Las 6 propiedades están conectadas (5 habitaciones del hostal y la Casa de la Primavera, que está en otra cuenta de RPV). Los últimos avisos recibidos se pueden ver con una ruta de comprobación protegida; se guardan solo en memoria y se vacían al reiniciar el servidor."
+  },
+  {
+    "id": "sis-codigos-acceso",
+    "titulo": "Cómo llegan los códigos de acceso al huésped y qué hacer en una emergencia",
+    "perfiles": [
+      "propietario",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "código",
+      "códigos",
+      "emergencia",
+      "correo",
+      "borrador",
+      "portal",
+      "urbanización",
+      "cajetín",
+      "acceso"
+    ],
+    "orden": 50,
+    "contenido": "Normalmente el huésped ve sus códigos en la tarjeta de su enlace de check-in, cuando está alojado (parte completado y desde las 15:00 del día de llegada). El asistente de la app nunca recita códigos de memoria.\nEmergencia (nada funciona): primero, si el parte no consta, usa enlace_parte_emergencia para dar al huésped el enlace de RPV de su habitación. Cuando el parte conste como completado, usa preparar_correo_codigos: deja un BORRADOR del correo con los códigos y la app muestra un botón «Enviar» que pulsa la persona; el asistente nunca envía nada. Quien no es propietario debe introducir antes el PIN de seguridad que le pide la app en su propio cuadro (el asistente no lo pide por el chat). Si la reserva incluye varias habitaciones y se repartieron los códigos por habitación, cada una lleva su propio mensaje."
+  },
+  {
+    "id": "sis-perfiles",
+    "titulo": "Perfiles de la app y qué puede ver cada uno",
+    "perfiles": [
+      "propietario",
+      "gestor",
+      "gestor_primavera",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "perfil",
+      "permisos",
+      "acceso",
+      "propietario",
+      "gestor",
+      "sustituto",
+      "limpieza",
+      "qué puede ver"
+    ],
+    "orden": 60,
+    "contenido": "La app tiene perfiles; cada uno ve solo lo que le toca y lo comprueba el servidor:\n• propietario (Ione y Adrián): todo.\n• gestor_primavera (Hermann): calendario, reservas, precios, la Casa de la Primavera y las finanzas del hostal y de la Casa; no ve facturas ni el Desglose ni diagnóstico.\n• gestor: calendario y reservas del hostal; sin dinero ni la Casa de la Primavera.\n• sustituto (quien sustituye a Ione): calendario, reservas y la operativa de gestión; puede preparar emergencias; toda su actividad queda registrada.\n• limpieza: solo el calendario ocupado/libre para marcar incidencias.\nPara dudas de permisos o accesos se remite a Adrián; para dudas de reservas y operativa, a Ione. Los PIN nunca se dicen por el chat."
+  },
+  {
+    "id": "sis-avisos",
+    "titulo": "Avisos del sistema: de qué tipo son y a quién llegan",
+    "perfiles": [
+      "propietario"
+    ],
+    "etiquetas": [
+      "avisos",
+      "whatsapp",
+      "callmebot",
+      "telegram",
+      "watchdog",
+      "sistema",
+      "reservas",
+      "destinatarios"
+    ],
+    "orden": 70,
+    "contenido": "Hay dos clases de aviso. Los de RESERVAS (sin tipo: nueva reserva, enlace a enviar a mano, posible sobreventa…) llegan al número 1 de CallMeBot. Los de FUNCIONAMIENTO del sistema (con tipo: watchdog, caídas, variables que faltan…) llegan además al número 2 de CallMeBot y al chat «solo sistema» de Telegram, que solo reciben avisos de funcionamiento (lista blanca). Un aviso nuevo sin tipo no llega a esos destinos. El watchdog hace pruebas reales de Beds24, RPV, iCal, Groq, la web de check-in y Firestore; si falta una variable de códigos o de wifi en Render avisa como aviso de sistema. La herramienta estado_sistema muestra el resultado de esas pruebas sin enviar nada."
+  },
+  {
+    "id": "sis-booking-401",
+    "titulo": "Error 401 «JWT wrong or expired» de Booking",
+    "perfiles": [
+      "propietario",
+      "gestor",
+      "gestor_primavera",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "booking",
+      "401",
+      "jwt",
+      "incidente",
+      "beds24",
+      "plataforma"
+    ],
+    "orden": 80,
+    "contenido": "Si aparece un error 401 «JWT wrong or expired» relacionado con Booking, la causa confirmada por Beds24 en el caso del 22 de octubre fue un incidente crítico de las APIs de Booking.com, no un fallo nuestro. Se recuperó solo, las unidades coincidieron con Beds24 y no hubo sobreventas. Qué hacer: no tocar nada; comprobar pasado un rato con estado_sistema (propietario) o el calendario que las reservas y la disponibilidad coinciden con Beds24, y avisar a Adrián si el problema continúa."
+  },
+  {
+    "id": "sis-solapes",
+    "titulo": "Reservas que se pisan (posible sobreventa)",
+    "perfiles": [
+      "propietario",
+      "gestor",
+      "gestor_primavera",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "solape",
+      "sobreventa",
+      "overbooking",
+      "reservas que se pisan",
+      "doble reserva"
+    ],
+    "orden": 90,
+    "contenido": "Dos reservas activas de la misma habitación (y unidad) que comparten alguna noche son un solape. Salir el mismo día en que entra otro huésped NO es solape. El sistema avisa por WhatsApp cuando detecta uno, y la herramienta solapes lo lista. Cómo resolverlo: confirmar en Beds24 qué reserva es la válida, hablar con el canal de la reserva que sobra para reubicar o cancelar, y avisar a Ione."
+  },
+  {
+    "id": "sis-bloqueos-holidu",
+    "titulo": "Bloqueos importados de Holidu («BLOCKED by Holidu»)",
+    "perfiles": [
+      "propietario",
+      "gestor",
+      "gestor_primavera",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "holidu",
+      "bloqueo",
+      "desbloquear",
+      "calendario",
+      "blocked"
+    ],
+    "orden": 100,
+    "contenido": "En el calendario, los bloqueos que vienen de Holidu aparecen con la etiqueta HOLIDU y un panel «Bloqueado desde Holidu» sin botón de desbloquear: se quitan en Holidu, no desde la app (si se intenta, el servidor responde con un conflicto). Los bloqueos propios sí se pueden quitar, también por rango de fechas (todo, un extremo o un trozo del medio)."
+  },
+  {
+    "id": "sis-arquitectura",
+    "titulo": "Arquitectura del sistema ALC Homes (piezas y para qué sirve cada una)",
+    "perfiles": [
+      "propietario"
+    ],
+    "etiquetas": [
+      "arquitectura",
+      "render",
+      "firebase",
+      "beds24",
+      "rpv",
+      "firestore",
+      "groq",
+      "componentes",
+      "repos"
+    ],
+    "orden": 110,
+    "contenido": "Piezas:\n• Backend (hostal-pdf-extractor, Flask en Render, un solo worker): API pública del check-in, la app de gestión (rutas /mobile), avisos y el asistente. Producción = rama main.\n• Web del huésped (repo Check in web, Firebase Hosting, alc-homes-checkin): el huésped abre su enlace personal, ve su estado y, si está alojado, su tarjeta de bienvenida; tiene un asistente propio.\n• App de gestión (mobile-app, servida por el backend): calendario, reservas, finanzas, facturas, operativa y asistente, con perfiles por PIN.\n• Panel de historial (repo Historial web, Firebase Hosting, alc-homes-historial): registro de interacciones del sistema de check-in.\n• Beds24: fuente de verdad de las reservas y canales (Booking, Airbnb, Expedia, Holidu, Hostelworld…).\n• RPV: registro oficial de viajeros; el sistema lo consulta y recibe su webhook.\n• Firestore: copias, historial, base de conocimiento y estado.\n• Groq: modelo de IA de los asistentes. CallMeBot y Telegram: avisos. Apps Script: envío de correos."
+  },
+  {
+    "id": "sis-despliegue",
+    "titulo": "Cómo se despliega y cómo se trabaja con el código",
+    "perfiles": [
+      "propietario"
+    ],
+    "etiquetas": [
+      "despliegue",
+      "deploy",
+      "main",
+      "ramas",
+      "fusionar",
+      "revertir",
+      "firebase",
+      "render"
+    ],
+    "orden": 120,
+    "contenido": "La rama main es producción: al subirla, Firebase publica las webs y Render reinicia el backend. Las mejoras se hacen en ramas y solo se fusionan en main cuando Adrián lo confirma; las reparaciones y las mejoras las llevan sesiones de trabajo distintas para no pisarse. Se prueba antes con la batería de tests del backend. Para volver atrás: revertir el commit de la fusión, o en Firebase (Hosting, historial de versiones) restaurar la versión anterior de la web. Los secretos (PIN, claves de API, códigos de puerta, wifi) están en variables de entorno de Render y nunca en el repositorio."
+  },
+  {
+    "id": "sis-variables-render",
+    "titulo": "Variables de Render de códigos y wifi (nombres, no valores)",
+    "perfiles": [
+      "propietario"
+    ],
+    "etiquetas": [
+      "variables",
+      "render",
+      "códigos",
+      "wifi",
+      "config",
+      "falta",
+      "puestas"
+    ],
+    "orden": 130,
+    "contenido": "Los códigos comunes y el wifi salen solo de variables de entorno en Render, sin valores por defecto en el código. Si falta una, /check-in no entrega ese dato, el correo de emergencia de códigos no se redacta y el watchdog avisa. Variables: PIN_PORTAL (portal del hostal), CODIGO_URBANIZACION y PIN_CASA_PRIMAVERA (Casa de la Primavera), WIFI_SSID_HOSTAL, WIFI_CLAVE_HOSTAL, WIFI_SSID_CASA, WIFI_CLAVE_CASA, y los PIN de habitación. La herramienta estado_sistema dice cuáles están puestas, nunca su valor."
+  },
+  {
+    "id": "sis-privacidad-asistentes",
+    "titulo": "Qué datos reciben los asistentes de IA (privacidad)",
+    "perfiles": [
+      "propietario"
+    ],
+    "etiquetas": [
+      "privacidad",
+      "rgpd",
+      "groq",
+      "datos personales",
+      "asistente",
+      "huésped",
+      "retención"
+    ],
+    "orden": 140,
+    "contenido": "Los asistentes usan un proveedor de IA en EE. UU. (Groq), con retención cero activada. El asistente de la web del HUÉSPED recibe solo su nombre de pila, habitación y fechas, y NUNCA códigos, claves del wifi ni apellido: si está alojado le remite a la tarjeta de su pantalla; tiene la regla de no pedir ni repetir datos personales. El asistente de la app de gestión recibe lo que el usuario pregunta y los datos que devuelven las herramientas, según su perfil: el correo de un huésped solo se da a propietario, gestor y gestor_primavera; nunca teléfonos; de los mensajes de Beds24 no se pasa el texto. Lo que escribe el usuario en un chat sí viaja al proveedor."
+  }
+]

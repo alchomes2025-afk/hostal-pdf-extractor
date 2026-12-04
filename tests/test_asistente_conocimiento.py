@@ -1,0 +1,148 @@
+"""Conocimiento del sistema para el asistente: filtrado por perfil EN EL SERVIDOR, sin secretos, sin pisar lo existente y sin salir por la operativa."""
+import json
+import os
+import re
+import sys
+import unittest
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import mobile_asistente as asist
+from services import accesos
+from services import operativa_kb as kb
+
+SEMILLAS = json.load(open(kb.RUTA_BORRADORES, encoding="utf-8"))
+TECNICAS = {"sis-arquitectura", "sis-despliegue", "sis-variables-render", "sis-privacidad-asistentes", "sis-avisos", "sis-webhook-rpv"}
+
+
+def aprobadas():
+    return [{**s, "id": s["id"], "tipo": kb.TIPO_SISTEMA, "estado": "aprobado", "propiedad": ""} for s in SEMILLAS]
+
+
+class Semillas(unittest.TestCase):
+    def test_todas_validan_y_no_llevan_secretos(self):
+        for s in SEMILLAS:
+            limpio = kb.validar({**s, "tipo": kb.TIPO_SISTEMA, "estado": "borrador"})
+            self.assertEqual(limpio["estado"], "borrador")
+            self.assertIsNone(kb.texto_sospechoso(f"{s['titulo']}\n{s['contenido']}"), s["id"])
+
+    def test_no_aparece_ningun_pin_ni_codigo_conocido(self):
+        pines = [str(p) for p in ("1379", "2486", "9999", "2589", "4268", "1432")]
+        todo = json.dumps(SEMILLAS, ensure_ascii=False)
+        for p in pines:
+            self.assertNotIn(p, todo)
+        for numero in re.findall(r"(?<![\w.:/-])\d{4,6}(?![\w.:/-])", todo):
+            self.fail(f"número sospechoso en las semillas: {numero}")
+
+    def test_lo_tecnico_es_solo_del_propietario(self):
+        for s in SEMILLAS:
+            if s["id"] in TECNICAS:
+                self.assertEqual(s["perfiles"], ["propietario"], s["id"])
+
+    def test_los_perfiles_existen_y_ids_validos(self):
+        for s in SEMILLAS:
+            self.assertTrue(set(s["perfiles"]) <= set(accesos.PERFILES), s["id"])
+            self.assertTrue(re.fullmatch(r"[A-Za-z0-9_-]{4,40}", s["id"]), s["id"])
+
+    def test_se_rechaza_un_secreto_pegado_a_mano(self):
+        base = {"tipo": kb.TIPO_SISTEMA, "titulo": "Prueba", "perfiles": ["propietario"]}
+        for malo in ("el pin es 123456", "token whsec_abcdef", "escribe a alguien@example.com", "llama al +34600111222",
+                     "clave AbCdEfGhIjKlMnOpQrStUvWxYz012345"):
+            with self.assertRaises(kb.ErrorKB, msg=malo):
+                kb.validar({**base, "contenido": malo})
+        with mock.patch.dict(os.environ, {"WIFI_CLAVE_HOSTAL": "claveSecretaX"}):
+            with self.assertRaises(kb.ErrorKB):
+                kb.validar({**base, "contenido": "la clave es clavesecretax"})
+
+    def test_sin_perfiles_no_se_guarda(self):
+        with self.assertRaises(kb.ErrorKB):
+            kb.validar({"tipo": kb.TIPO_SISTEMA, "titulo": "Prueba", "contenido": "texto limpio", "perfiles": []})
+
+
+class FiltradoPorPerfil(unittest.TestCase):
+    def buscar(self, perfil, consulta):
+        with mock.patch.object(kb, "entradas", side_effect=lambda estado="aprobado", forzar=False, primavera=True: aprobadas()):
+            return kb.buscar_sistema(consulta, perfil)
+
+    def titulos(self, perfil, consulta):
+        return {e["titulo"] for e in self.buscar(perfil, consulta)}
+
+    def test_lo_tecnico_solo_lo_ve_el_propietario(self):
+        tecnicos = {s["titulo"] for s in SEMILLAS if s["id"] in TECNICAS}
+        for consulta in ("arquitectura del sistema render firebase", "despliegue ramas fusionar", "privacidad groq rgpd", "avisos callmebot telegram",
+                         "variables render wifi", "webhook rpv svix"):
+            self.assertTrue(self.titulos("propietario", consulta) & tecnicos, consulta)
+            for perfil in ("gestor", "gestor_primavera", "sustituto", "limpieza"):
+                self.assertFalse(self.titulos(perfil, consulta) & tecnicos, f"{perfil}: {consulta}")
+
+    def test_lo_operativo_lo_ven_los_perfiles_del_asistente(self):
+        for perfil in ("propietario", "gestor", "gestor_primavera", "sustituto"):
+            self.assertTrue(self.buscar(perfil, "estados del check-in pre_checkin staying"), perfil)
+            self.assertTrue(self.buscar(perfil, "reservas que se pisan sobreventa"), perfil)
+        self.assertEqual(self.buscar("limpieza", "estados del check-in"), [])
+
+    def test_los_codigos_de_emergencia_solo_propietario_y_sustituto(self):
+        emergencia = {s["titulo"] for s in SEMILLAS if s["id"] == "sis-codigos-acceso"}
+        self.assertTrue(self.titulos("sustituto", "correo de códigos emergencia borrador") & emergencia)
+        self.assertTrue(self.titulos("propietario", "correo de códigos emergencia borrador") & emergencia)
+        for perfil in ("gestor", "gestor_primavera"):
+            self.assertFalse(self.titulos(perfil, "correo de códigos emergencia borrador") & emergencia, perfil)
+
+    def test_sin_perfil_no_devuelve_nada(self):
+        self.assertEqual(self.buscar("", "estados del check-in"), [])
+
+    def test_la_herramienta_usa_el_perfil_del_contexto_no_el_que_pida_el_modelo(self):
+        with mock.patch.object(kb, "entradas", side_effect=lambda estado="aprobado", forzar=False, primavera=True: aprobadas()):
+            r = asist.ejecutar_herramienta("buscar_sistema", {"consulta": "arquitectura render firebase", "perfil": "propietario"}, {"perfil": "gestor"})
+        self.assertFalse({e["titulo"] for e in r["entradas"]} & {s["titulo"] for s in SEMILLAS if s["id"] in TECNICAS})
+
+    def test_buscar_operativa_nunca_devuelve_entradas_del_sistema(self):
+        with mock.patch.object(kb, "entradas", side_effect=lambda estado="aprobado", forzar=False, primavera=True: aprobadas()):
+            self.assertEqual(kb.buscar("arquitectura render firebase despliegue"), [])
+            self.assertEqual(kb.temas(), [])
+
+    def test_solo_aprobadas(self):
+        borradores = [{**e, "estado": "borrador"} for e in aprobadas()]
+        with mock.patch.object(kb, "entradas", side_effect=lambda estado="aprobado", forzar=False, primavera=True: [e for e in borradores if estado is None or e["estado"] == estado]):
+            self.assertEqual(kb.buscar_sistema("estados del check-in", "propietario"), [])
+
+
+class Importar(unittest.TestCase):
+    def test_no_pisa_lo_que_ya_existe(self):
+        docs = {}
+
+        class Col:
+            def document(self, i):
+                return mock.Mock(set=lambda d, _i=i: docs.__setitem__(_i, d))
+
+        db = mock.Mock(collection=lambda n: Col())
+        existente = {"id": SEMILLAS[0]["id"], "estado": "aprobado", "tipo": kb.TIPO_SISTEMA}
+        with mock.patch.object(kb.config, "db", db), mock.patch.object(kb, "entradas", return_value=[existente]):
+            r = kb.importar_borradores("Ana")
+        self.assertEqual(r, {"creadas": len(SEMILLAS) - 1, "existentes": 1})
+        self.assertNotIn(SEMILLAS[0]["id"], docs)
+        self.assertTrue(all(d["estado"] == "borrador" for d in docs.values()))
+
+    def test_el_editor_conserva_los_perfiles_al_editar(self):
+        guardado = {}
+
+        class Col:
+            def document(self, i):
+                return mock.Mock(set=lambda d: guardado.update(d))
+
+        previa = {"id": "sis-perfiles", "tipo": kb.TIPO_SISTEMA, "perfiles": ["propietario"], "estado": "borrador"}
+        with mock.patch.object(kb.config, "db", mock.Mock(collection=lambda n: Col())), mock.patch.object(kb, "una", return_value=previa):
+            kb.guardar({"id": "sis-perfiles", "tipo": kb.TIPO_SISTEMA, "titulo": "Perfiles", "contenido": "texto limpio", "estado": "aprobado"}, "Ione")
+        self.assertEqual(guardado["perfiles"], ["propietario"])
+        self.assertEqual(guardado["estado"], "aprobado")
+
+
+class Rutas(unittest.TestCase):
+    def test_importar_solo_con_permiso_de_entrenamiento(self):
+        import rutas_permisos
+        self.assertEqual(rutas_permisos.PERMISOS_RUTAS["operativa.kb_importar_sistema"], (accesos.ENTRENAMIENTO,))
+
+
+if __name__ == "__main__":
+    unittest.main()
