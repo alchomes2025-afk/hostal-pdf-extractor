@@ -689,6 +689,21 @@ def _t_parte_huesped(a, ctx):
     return {"total_coincidencias": len(coincidencias), "coincidencias": filas}
 
 
+def _t_solapes(a, ctx):
+    """Reservas activas de la misma habitación que se pisan (posible sobreventa). Solo lectura; sin teléfonos ni correos."""
+    from services import solapes
+    reservas = solapes._leer_reservas()
+    if not _PRIMAVERA_PERMITIDA.get():
+        mr = _mr()
+        ocultas = {str(h["room_id"]) for h in _habitaciones(mr.PROPERTY_ID_CASA_PRIMAVERA)}
+        reservas = [b for b in reservas if str(b.get("roomId")) not in ocultas]
+    pares = solapes.hallar_solapes(reservas, hoy_madrid().isoformat())
+    filas = [{"habitacion": solapes.ROOM_CONFIG.get(str(x.get("roomId")), {}).get("nombre", f"Room {x.get('roomId')}"),
+              "reserva_a": solapes._describir(x), "reserva_b": solapes._describir(y)} for x, y in pares]
+    return {"total": len(filas), "solapes": filas[:MAX_LISTADO],
+            "nota": "Dos reservas de la misma habitación que comparten alguna noche (salir el mismo día que entra otra no cuenta). Hay que resolverlo en Beds24 / con el canal."}
+
+
 def _t_retraso_rpv(a, ctx):
     stats = rpv_latencia.estadisticas()
     tipica, fiable = rpv_latencia.espera_tipica_min(stats)
@@ -913,7 +928,7 @@ def _t_pin_envio_codigos(a, ctx):
 
 HERRAMIENTAS = {"buscar_operativa": _t_buscar_operativa, "enlace_parte_emergencia": _t_enlace_parte_emergencia, "preparar_correo_codigos": _t_preparar_correo_codigos, "pin_envio_codigos": _t_pin_envio_codigos, "listar_reservas": _t_listar_reservas, "resumen": _t_resumen, "grafico": _t_grafico, "comparar": _t_comparar,
                 "cancelaciones": _t_cancelaciones, "agenda": _t_agenda, "partes": _t_partes, "disponibilidad": _t_disponibilidad,
-                "parte_huesped": _t_parte_huesped, "retraso_rpv": _t_retraso_rpv, "finanzas_mes": _t_finanzas_mes}
+                "parte_huesped": _t_parte_huesped, "retraso_rpv": _t_retraso_rpv, "solapes": _t_solapes, "finanzas_mes": _t_finanzas_mes}
 
 # Descripciones mínimas: este esquema se reenvía al modelo en CADA ronda y Groq limita los tokens por minuto (las fechas son YYYY-MM-DD y
 # las propiedades «hostal»/«primavera»: ya lo explica el prompt del sistema).
@@ -977,6 +992,10 @@ TOOLS = [
         "parte_huesped",
         "Un huésped no puede hacer el parte de viajeros: busca su reserva por nombre, mira si ya está en RPV y da qué decirle (`que_decir_al_huesped`, lista para repetir por teléfono).",
         {"huesped": {"type": "string", "description": "Nombre o apellido del huésped"}, "propiedad": _PROP_OPC}, ["huesped"]),
+    _herramienta(
+        "solapes",
+        "Reservas de la misma habitación que se pisan ahora mismo (posible sobreventa), con las dos reservas de cada par. Solo lectura.",
+        {}, []),
     _herramienta(
         "retraso_rpv",
         "Cuánto tarda RPV en recibir las reservas de Beds24 según las mediciones reales: mediana, percentil 90, máximo y reservas que nunca llegaron.",
