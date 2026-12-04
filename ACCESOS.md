@@ -36,6 +36,7 @@ estos valores por defecto. En memoria solo se conserva su hash (PBKDF2-SHA256, s
 | `propiedad.primavera` (**todo** lo de La Casa de la Primavera: calendario, reservas, precios, asistente, incidencias, emergencias) | ✔ | ✔ | | | |
 | `limpieza.ver_incidencias` | ✔ | ✔ | | | |
 | `limpieza.calendario` / `limpieza.marcar` | | | | | ✔ |
+| `huespedes.contacto` (el asistente da el CORREO de un huésped con `buscar_huesped`; nunca teléfono) | ✔ | ✔ | ✔ | | |
 | `sistema.diagnostico` | ✔ | | | | |
 
 ## Quién es cada persona
