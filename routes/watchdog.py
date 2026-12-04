@@ -177,36 +177,12 @@ def _comprobar_rpv():
     return resultado, problemas
 
 
-@watchdog_bp.route("/watchdog", methods=["GET", "POST"])
-def watchdog():
+def evaluar_salud():
     """
-    Verifica el estado de TODOS los servicios y variables del sistema.
-    Envía alerta WhatsApp si detecta cualquier problema.
-
-    Lo llama el Apps Script "Orquestador" cada 15 min. Además de los
-    chequeos de salud, envía los resúmenes diarios de las 08:00 y las 23:00
-    y los avisos de negocio (última hora, reservas sin importar en RPV, Hostelworld, registro completado).
-
-    GET /watchdog?token=<TOKEN>
-
-    Puntos de control:
-      ✓ Variables de entorno críticas (tokens, PINs, credenciales)
-      ✓ Autenticación Beds24
-      ✓ API de registroparteviajeros.com (las 5 habitaciones)
-      ✓ API de Groq (chat del asistente)
-      ✓ CallMeBot WhatsApp (los dos números)
-      ✓ PINs de habitación configurados
-      ✓ Accesibilidad de Firebase (web de check-in)
+    Chequeos de salud del sistema (pasos 1-8 del watchdog): variables de entorno, Beds24, RPV, iCal, Groq, web de check-in, CallMeBot
+    (solo configuración) y Firestore. Es SOLO LECTURA: no envía avisos ni escribe estado (la deduplicación y las alertas las hace /watchdog).
+    Devuelve (resultados, problemas), con problemas = [(nivel, descripcion, accion_sugerida)]. Nunca incluye valores de claves.
     """
-    if request.method == "POST":
-        token = (request.get_json(force=True) or {}).get("token", "")
-    else:
-        token = request.args.get("token", "")
-
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
-        return jsonify({"ok": False, "error": "No autorizado"}), 401
-
     resultados = {}
     problemas  = []  # (nivel, descripcion, accion_sugerida)
 
@@ -350,6 +326,40 @@ def watchdog():
             problemas.append(("critico",
                 f"Firestore no responde: {e}",
                 "Verificar credenciales de servicio y permisos del proyecto en Firebase Console"))
+    return resultados, problemas
+
+
+@watchdog_bp.route("/watchdog", methods=["GET", "POST"])
+def watchdog():
+    """
+    Verifica el estado de TODOS los servicios y variables del sistema.
+    Envía alerta WhatsApp si detecta cualquier problema.
+
+    Lo llama el Apps Script "Orquestador" cada 15 min. Además de los
+    chequeos de salud, envía los resúmenes diarios de las 08:00 y las 23:00
+    y los avisos de negocio (última hora, reservas sin importar en RPV, Hostelworld, registro completado).
+
+    GET /watchdog?token=<TOKEN>
+
+    Puntos de control:
+      ✓ Variables de entorno críticas (tokens, PINs, credenciales)
+      ✓ Autenticación Beds24
+      ✓ API de registroparteviajeros.com (las 5 habitaciones)
+      ✓ API de Groq (chat del asistente)
+      ✓ CallMeBot WhatsApp (los dos números)
+      ✓ PINs de habitación configurados
+      ✓ Accesibilidad de Firebase (web de check-in)
+    """
+    if request.method == "POST":
+        token = (request.get_json(force=True) or {}).get("token", "")
+    else:
+        token = request.args.get("token", "")
+
+    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
+    if token not in tokens_validos:
+        return jsonify({"ok": False, "error": "No autorizado"}), 401
+
+    resultados, problemas = evaluar_salud()
 
     # ── 9. Resúmenes diarios por WhatsApp (08:00 hoy / 23:00 mañana) ──────
     # Va ANTES del paso 10: cuando sale un resumen, marca sus entradas como
