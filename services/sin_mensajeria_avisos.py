@@ -15,8 +15,10 @@ import logging
 from datetime import timedelta
 
 import config
+from services.acceso_enlace import url_checkin
 from services.beds24 import obtener_bookings_rango_beds24
 from services.fechas import hoy_madrid
+from services.hostelworld_avisos import PAISES_HISPANOHABLANTES
 from services.whatsapp import alerta
 
 logger = logging.getLogger(__name__)
@@ -27,11 +29,20 @@ VENTANA_DIAS = 14
 REFERERS_SIN_MENSAJES = ("affiliate network", "b2b")
 
 
+def _es_expedia(e):
+    return "expedia" in f"{e.get('canal') or ''} {e.get('referer') or ''}".lower()
+
+
 def _sin_mensajeria(e):
-    """Motivo (str) si el huésped no puede recibir mensajes por la plataforma; None si sí puede."""
+    """Motivo (str) por el que el huésped NO va a recibir solo el enlace de check-in; None si lo recibe.
+      · Expedia por su red de afiliados / B2B: la plataforma no admite mensajes.
+      · CUALQUIER otra reserva de Expedia (decidido por Adrián el 2026-12-04): Beds24 no le manda el mensaje automático con el enlace
+        (comprobado: ni las reservas normales de Expedia lo reciben, al contrario que las de Booking), así que hay que enviárselo a mano."""
     referer = (e.get("referer") or "").strip().lower()
     if any(f in referer for f in REFERERS_SIN_MENSAJES):
         return f"reserva por «{e.get('referer')}»: la plataforma no admite mensajes"
+    if _es_expedia(e):
+        return "reserva de Expedia: el mensaje automático con el enlace de check-in no se envía en Expedia"
     return None
 
 
@@ -78,6 +89,16 @@ def _marcar_avisado(avisados, book_id):
         logger.error(f"[sin_mensajeria] Error guardando estado en Firestore: {ex}")
 
 
+def _enlace_checkin(e):
+    """Enlace personal de check-in de esa reserva, listo para copiar y mandárselo (en el idioma del huésped: español o inglés)."""
+    try:
+        idioma = "es" if str(e.get("country") or "").strip().upper() in PAISES_HISPANOHABLANTES else "en"
+        return url_checkin(e.get("book_id"), idioma)
+    except Exception as ex:
+        logger.error(f"[sin_mensajeria] No se pudo generar el enlace de la reserva {e.get('book_id')}: {ex}")
+        return None
+
+
 def texto_aviso(e, motivo):
     n = e.get("nombre_huesped") or {}
     nombre = f"{n.get('nombre', '')} {n.get('apellidos', '')}".strip() or e.get("huesped") or "sin nombre"
@@ -92,7 +113,8 @@ def texto_aviso(e, motivo):
         f"Email: {e.get('email') or 'no facilitado'}\n"
         f"Habitación: {e.get('nombre_habitacion', '?')}\n"
         f"Llegada: {e.get('arrival')} · Salida: {e.get('departure')}\n\n"
-        f"Motivo: {motivo}. No recibirá el enlace de check-in ni los mensajes automáticos: hay que contactarle por otra vía."
+        f"Motivo: {motivo}. No recibe el enlace de check-in automáticamente: hay que enviárselo a mano (por la plataforma si deja, por correo o por teléfono)."
+        + (f"\n\nEnlace personal de check-in para mandarle:\n{enlace}" if (enlace := _enlace_checkin(e)) else "")
     )
 
 
@@ -110,6 +132,6 @@ def avisar_reservas_sin_mensajeria():
         book_id = str(e.get("book_id"))
         if book_id in avisados:
             continue
-        alerta("⚠️ Huésped sin mensajería de plataforma", texto_aviso(e, motivo), nivel="warning")
+        alerta("⚠️ Hay que enviar el enlace de check-in a mano", texto_aviso(e, motivo), nivel="warning")
         _marcar_avisado(avisados, book_id)
         avisados.add(book_id)
