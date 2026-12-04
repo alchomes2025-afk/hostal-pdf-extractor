@@ -7,6 +7,7 @@ from datetime import timedelta
 from flask import Blueprint, request, jsonify
 
 from config import API_TOKEN, TEST_TOKEN, BEDS24_API_BASE, BEDS24_PROPERTY_ID, BEDS24_PROPERTY_IDS
+from services import diagnosticos
 from services.acceso_enlace import crear_token, habilitado as enlaces_habilitados, verificar_token
 from services.beds24 import buscar_booking_por_id, get_beds24_access_token, _ref_en_booking
 from services.fechas import hoy_madrid
@@ -38,15 +39,7 @@ def ver_mensajes_beds24():
         return jsonify({"ok": False, "error": "Falta el parámetro book_id"}), 400
 
     try:
-        access_token = get_beds24_access_token()
-        resp = requests.get(
-            f"{BEDS24_API_BASE}/bookings/messages",
-            headers={"token": access_token, "accept": "application/json"},
-            params={"bookingId": book_id},
-            timeout=15,
-        )
-        resp.raise_for_status()
-        return jsonify({"ok": True, "book_id": book_id, "mensajes": resp.json()}), 200
+        return jsonify({"ok": True, "book_id": book_id, "mensajes": diagnosticos.historial_mensajes(book_id)}), 200
     except Exception as e:
         return jsonify({"ok": False, "error": str(e)}), 500
 
@@ -349,8 +342,7 @@ def diag_avisos_enviados():
     token = request.args.get("token", "")
     if token not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
         return jsonify({"ok": False, "error": "No autorizado"}), 401
-    from services import avisos_registro
-    datos = avisos_registro.leer()
+    datos = diagnosticos.avisos_enviados()
     if datos is None:
         return jsonify({"ok": False, "error": "Firestore no disponible"}), 500
     return jsonify({"ok": True, **datos}), 200
@@ -589,11 +581,10 @@ def diag_ip():
 def diag_solapes():
     """Diagnóstico de solo lectura: reservas activas de la misma habitación que se pisan ahora mismo (posible sobreventa),
     sin enviar ningún aviso. Uso: /diag-solapes?token=<TOKEN>"""
-    from services.solapes import calcular_solapes
     if request.args.get("token", "") not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     try:
-        solapes = calcular_solapes()
+        solapes = diagnosticos.solapes()
     except Exception as e:
         return jsonify({"ok": False, "error": f"Beds24: {e}"}), 502
     return jsonify({"ok": True, "total": len(solapes), "solapes": solapes}), 200
@@ -607,27 +598,13 @@ def diag_calendario():
     Uso: /diag-calendario?token=<TOKEN>[&habitacion=720841][&desde=2026-11-01][&hasta=2027-06-30][&crudo=1]"""
     if request.args.get("token", "") not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
         return jsonify({"ok": False, "error": "No autorizado"}), 401
-    from mobile_routes import b24_get, get_access_token
-    habitacion = request.args.get("habitacion", "720841").strip()
-    hoy = hoy_madrid()
-    desde = request.args.get("desde") or hoy.isoformat()
-    hasta = request.args.get("hasta") or (hoy + timedelta(days=240)).isoformat()
     try:
-        parametros = {"roomId": habitacion, "startDate": desde, "endDate": hasta, "includePrices": "true", "includeNumAvail": "true"}
-        for extra in request.args.get("incluir", "").split(","):   # p. ej. incluir=includeMinStay,includeMaxStay,includeMultiplier,includeOverride
-            if extra.strip().startswith("include"):
-                parametros[extra.strip()] = "true"
-        resp = b24_get(get_access_token(), "/inventory/rooms/calendar", params=parametros)
+        datos = diagnosticos.calendario_habitacion(
+            request.args.get("habitacion", "720841").strip(), request.args.get("desde") or None, request.args.get("hasta") or None,
+            request.args.get("incluir", "").split(","), bool(request.args.get("crudo")))
     except Exception as e:
-        return jsonify({"ok": False, "error": f"Beds24: {e}"}), 502
-    if not resp.ok:
-        return jsonify({"ok": False, "error": f"Beds24 {resp.status_code}: {resp.text[:300]}"}), 502
-    rangos = []
-    for entrada in resp.json().get("data") or []:
-        for dia in (entrada.get("calendar") if isinstance(entrada, dict) else None) or []:
-            rangos.append(dia if request.args.get("crudo") else {"desde": dia.get("from"), "hasta": dia.get("to") or dia.get("from"),
-                                                                  "numAvail": dia.get("numAvail"), "price1": dia.get("price1")})
-    return jsonify({"ok": True, "habitacion": habitacion, "consultado": f"{desde} → {hasta}", "rangos": rangos}), 200
+        return jsonify({"ok": False, "error": str(e)}), 502
+    return jsonify({"ok": True, **datos}), 200
 
 
 @debug_bp.route("/diag-variables", methods=["GET"])
@@ -635,12 +612,6 @@ def diag_variables():
     """Diagnóstico de solo lectura: cuáles de las variables de entorno de códigos, PIN y wifi están PUESTAS en Render (sí/no). NUNCA devuelve
     los valores. Sirve para saber si se puede quitar el valor por defecto de config.py sin romper nada.
     Uso: /diag-variables?token=<TOKEN>"""
-    import os
     if request.args.get("token", "") not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
         return jsonify({"ok": False, "error": "No autorizado"}), 401
-    nombres = ("PIN_PORTAL", "CODIGO_URBANIZACION", "PIN_CASA_PRIMAVERA", "WIFI_SSID_HOSTAL", "WIFI_CLAVE_HOSTAL", "WIFI_SSID_CASA", "WIFI_CLAVE_CASA",
-               "PIN_HABITACION_2", "PIN_HABITACION_3", "PIN_DELUXE", "PIN_ENVIO_CODIGOS", "PIN_DESGLOSE_GESTION", "PIN_LIMPIEZA", "TEST_TOKEN")
-    codigos = ("PIN_PORTAL", "CODIGO_URBANIZACION", "PIN_CASA_PRIMAVERA", "PIN_HABITACION_2", "PIN_HABITACION_3", "PIN_DELUXE")
-    # Del formato solo la longitud y si son todo cifras (nunca el valor): sirve para cazar espacios, comillas o saltos de línea pegados por error.
-    formato = {n: {"longitud": len(os.environ.get(n, "")), "solo_cifras": os.environ.get(n, "").isdigit()} for n in codigos if os.environ.get(n)}
-    return jsonify({"ok": True, "puestas": {n: bool(os.environ.get(n)) for n in nombres}, "formato": formato}), 200
+    return jsonify({"ok": True, **diagnosticos.variables_puestas()}), 200
