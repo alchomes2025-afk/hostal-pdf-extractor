@@ -4063,6 +4063,15 @@ async function abrirEditorKb() {
   const nueva = emEl("button", "op-btn principal", "➕ Nueva entrada", cuerpo);
   nueva.type = "button";
   nueva.onclick = () => formularioKb(null, d.tipos);
+  const importar = emEl("button", "op-btn", "⬇️ Cargar borradores del sistema", cuerpo);
+  importar.type = "button";
+  importar.onclick = async () => {
+    importar.disabled = true;
+    const r = await opApi("/kb/importar-sistema", {method: "POST", body: "{}"});
+    importar.disabled = false;
+    alert(r.ok ? `Borradores creados: ${r.creadas}. Ya existían: ${r.existentes}. Revísalos y apruébalos uno a uno.` : (r.error || "No se ha podido importar."));
+    if (r.ok) abrirEditorKb();
+  };
   emEl("p", "op-vacio", "Solo lo APROBADO lo ven el sustituto y el asistente. Lo recién aprendido queda como borrador hasta que lo revises.", cuerpo);
   const nombres = Object.fromEntries(OP_GRUPOS.map(g => [g[0], g[1]]));
   d.entradas.sort((a, b) => (a.tipo || "").localeCompare(b.tipo || "") || (a.orden ?? 1000) - (b.orden ?? 1000)).forEach(e => {

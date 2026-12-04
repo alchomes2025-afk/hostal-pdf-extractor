@@ -42,7 +42,7 @@ def entrada():
 
 @operativa_bp.route("/kb", methods=["GET"])
 def kb_listar():
-    return jsonify({"ok": True, "entradas": kb.entradas(None, forzar=True), "tipos": list(kb.TIPOS)})
+    return jsonify({"ok": True, "entradas": kb.entradas(None, forzar=True), "tipos": list(kb.TIPOS_EDITABLES)})
 
 
 @operativa_bp.route("/kb", methods=["POST"])
@@ -54,6 +54,16 @@ def kb_guardar():
         return _error(e)
     logger.info(f"[operativa] Entrada {doc_id} guardada por {nombre_actual() or perfil_actual().id}")
     return jsonify({"ok": True, "id": doc_id})
+
+
+@operativa_bp.route("/kb/importar-sistema", methods=["POST"])
+def kb_importar_sistema():
+    """Carga como BORRADOR el conocimiento del sistema redactado en el repositorio. No pisa nada; el propietario revisa y aprueba cada entrada."""
+    try:
+        r = kb.importar_borradores(usuario=nombre_actual() or perfil_actual().nombre)
+    except kb.ErrorKB as e:
+        return _error(e)
+    return jsonify({"ok": True, **r})
 
 
 @operativa_bp.route("/kb/borrar", methods=["POST"])

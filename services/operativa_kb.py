@@ -18,7 +18,9 @@ Cada entrada es un documento de Firestore, colección `kb_operativa`:
 Sin Firestore, o sin entradas aprobadas, la búsqueda devuelve vacío y el asistente dice que eso todavía no está recogido (no inventa procedimientos).
 Nada de lo de aquí lanza excepción hacia arriba.
 """
+import json
 import logging
+import os
 import re
 import time
 import unicodedata
@@ -31,6 +33,9 @@ logger = logging.getLogger(__name__)
 
 COLECCION = "kb_operativa"
 TIPOS = ("tarea", "faq", "telefono", "escalado", "proceso")
+TIPO_SISTEMA = "sistema"      # conocimiento del sistema (cómo funciona, avisos, incidencias…): lo ven SOLO los perfiles de su campo `perfiles`, y no sale en buscar_operativa ni en la pestaña Operativa
+TIPOS_EDITABLES = TIPOS + (TIPO_SISTEMA,)
+RUTA_BORRADORES = os.path.join(os.path.dirname(os.path.abspath(__file__)), "kb_sistema_borradores.json")
 MAX_RESULTADOS = 3
 MAX_CHARS_ENTRADA = 1500      # lo que se le da al modelo de cada entrada (cuida los tokens por minuto de Groq)
 _CACHE_SEG = 60
@@ -88,7 +93,7 @@ def buscar(consulta, tipo=None, limite=MAX_RESULTADOS, primavera=True):
     palabras = _palabras(consulta)
     if not palabras:
         return []
-    candidatas = [e for e in entradas("aprobado", primavera=primavera) if tipo is None or e.get("tipo") == tipo]
+    candidatas = [e for e in entradas("aprobado", primavera=primavera) if e.get("tipo") != TIPO_SISTEMA and (tipo is None or e.get("tipo") == tipo)]
     puntuadas = sorted(((_puntos(e, palabras), e) for e in candidatas), key=lambda x: -x[0])
     return [{"tipo": e.get("tipo"), "titulo": e.get("titulo"), "contenido": str(e.get("contenido") or "")[:MAX_CHARS_ENTRADA]}
             for puntos, e in puntuadas[:limite] if puntos > 0]
@@ -96,7 +101,7 @@ def buscar(consulta, tipo=None, limite=MAX_RESULTADOS, primavera=True):
 
 def temas(primavera=True):
     """Títulos de lo aprobado, para que el asistente sepa qué hay si la búsqueda no encuentra nada."""
-    return [{"tipo": e.get("tipo"), "titulo": e.get("titulo")} for e in entradas("aprobado", primavera=primavera)][:60]
+    return [{"tipo": e.get("tipo"), "titulo": e.get("titulo")} for e in entradas("aprobado", primavera=primavera) if e.get("tipo") != TIPO_SISTEMA][:60]
 
 
 # ── Edición (solo el propietario, fase 5) ─────────────────────────────────────
@@ -113,7 +118,7 @@ ESTADOS = ("borrador", "aprobado")
 def validar(datos):
     """Limpia y valida una entrada que llega del editor. Lanza ErrorKB con un mensaje legible."""
     tipo = str(datos.get("tipo") or "")
-    if tipo not in TIPOS:
+    if tipo not in TIPOS_EDITABLES:
         raise ErrorKB("Elige el tipo de entrada")
     titulo = " ".join(str(datos.get("titulo") or "").split())
     if not 2 <= len(titulo) <= 120:
@@ -133,7 +138,41 @@ def validar(datos):
     except (TypeError, ValueError):
         raise ErrorKB("El orden debe ser un número")
     propiedad = datos.get("propiedad") if datos.get("propiedad") in PROPIEDADES else ""
-    return {"tipo": tipo, "titulo": titulo, "contenido": contenido, "etiquetas": etiquetas, "estado": estado, "orden": orden, "propiedad": propiedad}
+    limpio = {"tipo": tipo, "titulo": titulo, "contenido": contenido, "etiquetas": etiquetas, "estado": estado, "orden": orden, "propiedad": propiedad}
+    if tipo == TIPO_SISTEMA:
+        from services.accesos import PERFILES
+        perfiles = datos.get("perfiles") or []
+        if isinstance(perfiles, str):
+            perfiles = [x.strip() for x in perfiles.split(",")]
+        limpio["perfiles"] = [p for p in dict.fromkeys(perfiles) if p in PERFILES]
+        if not limpio["perfiles"]:
+            raise ErrorKB("Indica a qué perfiles va dirigida esta entrada del sistema")
+        motivo = texto_sospechoso(f"{titulo}\n{contenido}\n{' '.join(etiquetas)}")
+        if motivo:
+            raise ErrorKB(f"Esta entrada no se puede guardar: {motivo}")
+    return limpio
+
+
+# Lo que NUNCA debe entrar en el conocimiento del sistema: claves, tokens, PIN, códigos o valores de variables de entorno.
+_PATRONES_SECRETO = (
+    (re.compile(r"whsec_|\bBearer\s|\bgsk_|\bsk-[A-Za-z0-9]|api[_ -]?key\s*[:=]", re.IGNORECASE), "parece una clave o un token"),
+    (re.compile(r"(?<![\w.:/-])\d{4,6}(?![\w.:/-])"), "lleva un número de 4 a 6 cifras (¿un PIN o un código?)"),
+    (re.compile(r"[A-Za-z0-9_\-]{28,}"), "lleva una cadena larga que parece un token"),
+    (re.compile(r"\+\d{8,}|\b[\w.+-]+@[\w-]+\.[\w.]+\b"), "lleva un teléfono o un correo"),
+)
+
+
+def texto_sospechoso(texto):
+    """Motivo (texto) si el texto parece llevar un secreto o un dato personal; None si está limpio. Incluye cualquier valor real de las variables de Render de códigos y claves."""
+    for patron, motivo in _PATRONES_SECRETO:
+        if patron.search(texto):
+            return motivo
+    from services.diagnosticos import VARIABLES_OBSERVADAS
+    for nombre in VARIABLES_OBSERVADAS + ("API_TOKEN", "TEST_TOKEN", "PIN_PROPIETARIO", "PIN_GESTOR", "PIN_GESTOR_PRIMAVERA", "PIN_SUSTITUTO"):
+        valor = os.environ.get(nombre, "").strip()
+        if len(valor) >= 4 and valor.lower() in texto.lower():
+            return "contiene el valor de una variable secreta del sistema"
+    return None
 
 
 def _doc_id(valor):
@@ -145,8 +184,12 @@ def guardar(datos, usuario=""):
     """Crea o actualiza una entrada. Devuelve su id. Un borrador pasa a aprobado solo si quien lo guarda lo marca (el propietario)."""
     if config.db is None:
         raise ErrorKB("La base de conocimiento no está disponible ahora mismo", 503)
-    limpio = validar(datos)
     doc_id = _doc_id(datos.get("id")) or uuid.uuid4().hex[:12]
+    if datos.get("tipo") == TIPO_SISTEMA and "perfiles" not in datos:   # el editor no los muestra: al editar se conservan los que ya tenía
+        previa = una(doc_id, solo_aprobada=False)
+        if previa:
+            datos = {**datos, "perfiles": previa.get("perfiles") or []}
+    limpio = validar(datos)
     limpio.update(actualizado=datetime.now(timezone.utc).isoformat(timespec="seconds"), editado_por=str(usuario or "")[:40])
     try:
         config.db.collection(COLECCION).document(doc_id).set(limpio)
@@ -178,6 +221,44 @@ def una(doc_id, solo_aprobada=True, primavera=True):
         if e["id"] == doc_id and (not solo_aprobada or e.get("estado") == "aprobado"):
             return e
     return None
+
+
+def buscar_sistema(consulta, perfil, limite=MAX_RESULTADOS, primavera=True):
+    """Entradas APROBADAS del conocimiento del sistema que ese PERFIL puede ver y que mejor responden: [{titulo, contenido}]. Vacío si nada coincide."""
+    palabras = _palabras(consulta)
+    if not palabras or not perfil:
+        return []
+    candidatas = [e for e in entradas("aprobado", primavera=primavera) if e.get("tipo") == TIPO_SISTEMA and perfil in (e.get("perfiles") or [])]
+    puntuadas = sorted(((_puntos(e, palabras), e) for e in candidatas), key=lambda x: -x[0])
+    return [{"titulo": e.get("titulo"), "contenido": str(e.get("contenido") or "")[:MAX_CHARS_ENTRADA]} for puntos, e in puntuadas[:limite] if puntos > 0]
+
+
+def temas_sistema(perfil, primavera=True):
+    return [e.get("titulo") for e in entradas("aprobado", primavera=primavera) if e.get("tipo") == TIPO_SISTEMA and perfil in (e.get("perfiles") or [])][:40]
+
+
+def importar_borradores(usuario=""):
+    """Carga las entradas de services/kb_sistema_borradores.json como BORRADOR. No pisa nada que ya exista (aprobado, borrador o editado). Devuelve {"creadas", "existentes"}."""
+    if config.db is None:
+        raise ErrorKB("La base de conocimiento no está disponible ahora mismo", 503)
+    with open(RUTA_BORRADORES, encoding="utf-8") as f:
+        semillas = json.load(f)
+    existentes = {e["id"] for e in entradas(None, forzar=True)}
+    creadas = []
+    for s in semillas:
+        doc_id = _doc_id(s.get("id"))
+        if not doc_id or doc_id in existentes:
+            continue
+        limpio = validar({**s, "tipo": TIPO_SISTEMA, "estado": "borrador"})
+        limpio.update(actualizado=datetime.now(timezone.utc).isoformat(timespec="seconds"), editado_por=str(usuario or "")[:40])
+        try:
+            config.db.collection(COLECCION).document(doc_id).set(limpio)
+        except Exception as e:
+            logger.error(f"[operativa_kb] No se pudo importar la entrada {doc_id}: {e}")
+            raise ErrorKB("No se ha podido importar. Inténtalo de nuevo.", 502)
+        creadas.append(doc_id)
+    olvidar_cache()
+    return {"creadas": len(creadas), "existentes": len(semillas) - len(creadas)}
 
 
 def indice(primavera=True):
