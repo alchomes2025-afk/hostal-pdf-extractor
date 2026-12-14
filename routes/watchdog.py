@@ -200,7 +200,7 @@ def evaluar_salud():
     }
     pins = {
         f"PIN hab. {ROOM_CONFIG[rid]['nombre']}": ROOM_CONFIG[rid]["pin"]
-        for rid in ["702398", "702399", "702395"]  # Lanuza y Fossá (Doble) no tienen PIN a propósito (cerraduras averiadas/inexistentes)
+        for rid in ["702398", "702399"]  # Lanuza, Fossá y Coveta Fumá (Hab 5) no tienen PIN a propósito (cerraduras averiadas/inexistentes)
     }
 
     # Códigos comunes y wifi que /check-in entrega al huésped alojado: sin valor por defecto, solo de Render

@@ -87,7 +87,9 @@ ROOM_CONFIG = {
     # PIN_DOBLE se deja sin usar aquí (no se borra) por si se repara y hay que
     # volver a activarlo sin más que restaurar esta línea a "pin": PIN_DOBLE.
     "702396": {"nombre": "Playa de la Fossá",  "pin": None},
-    "702395": {"nombre": "Cala Coveta Fumá",   "pin": PIN_DELUXE},
+    # Cala Coveta Fumá (Hab 5), desde 2026-12-14: sin código, igual que Lanuza y Fossá (decidido por Adrián): la web de check-in muestra el aviso de
+    # "código no funciona, la habitación estará abierta". PIN_DELUXE queda sin usar (no se borra) por si se restaura: volver a "pin": PIN_DELUXE.
+    "702395": {"nombre": "Cala Coveta Fumá",   "pin": None},
     # La Casa de la Primavera — Gran Alacant (propiedad Beds24 349341).
     # "pin" aquí es el código del cajetín de llaves (no una cerradura electrónica).
     "720841": {"nombre": "La Casa de la Primavera", "pin": PIN_CASA_PRIMAVERA},
