@@ -713,6 +713,7 @@ body.sin-registro #btn-history{display:none!important}
     <div id="lc-nav"><button type="button" id="lc-prev" onclick="lcMes(-1)">‹</button><span id="lc-mes"></span><button type="button" id="lc-next" onclick="lcMes(1)">›</button></div>
     <div id="lc-grid"></div>
     <div id="lc-msg"></div>
+    <button type="button" id="lc-buzon" onclick="abrirBuzon()" style="display:block;width:100%;margin:10px 0;padding:12px;border-radius:12px;border:1.5px solid #ccc;background:#fff;font-weight:700;font-size:14px">📬 Sugerencias y problemas</button>
     <button type="button" id="lc-salir" onclick="location.reload()">Salir</button>
   </div>
 </div>
@@ -752,6 +753,7 @@ body.sin-registro #btn-history{display:none!important}
   <div id="topbar">
     <div class="logo" style="font-size:17px">alc<em>homes</em></div>
     <div style="display:flex;align-items:center;gap:8px">
+      <button id="btn-buzon" type="button" title="Buzón de sugerencias" onclick="abrirBuzon()" style="background:rgba(255,255,255,.15);border:none;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:14px">📬</button>
       <button id="btn-history" title="Historial de cambios" style="background:rgba(255,255,255,.15);border:none;color:#fff;width:28px;height:28px;border-radius:8px;cursor:pointer;font-size:14px">📋</button>
       <div id="sync-pill">Cargando…</div>
     </div>
@@ -4344,6 +4346,101 @@ function emEl(tag, cls, texto, padre) {
   if (texto != null) el.textContent = texto;
   if (padre) padre.appendChild(el);
   return el;
+}
+
+// ── Buzón de sugerencias e incidencias (todos los perfiles; el propietario gestiona). El servidor pone el perfil y el nombre: aquí solo se manda tipo, texto y pantalla.
+const BZ_ESTADOS = {nuevo: "🆕 Nueva", en_curso: "🔧 En curso", hecho: "✅ Hecha", descartado: "🚫 Descartada"};
+async function bzApi(ruta, opciones) {
+  try {
+    const r = await fetch(`${API}/buzon${ruta}`, {headers: {"content-type": "application/json"}, ...opciones});
+    return await r.json();
+  } catch (_) { return {ok: false, error: "No se ha podido conectar. Inténtalo de nuevo."}; }
+}
+function abrirBuzon() {
+  let fondo = document.getElementById("bz-fondo");
+  if (fondo) fondo.remove();
+  fondo = emEl("div", "", null, document.body);
+  fondo.id = "bz-fondo";
+  fondo.style.cssText = "position:fixed;inset:0;z-index:9999;background:#fff;display:flex;flex-direction:column;max-width:520px;margin:0 auto";
+  const cab = emEl("div", "", null, fondo);
+  cab.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:12px 14px;background:#1d3557;color:#fff;font-weight:700";
+  emEl("span", "", "📬 Buzón de sugerencias", cab);
+  const cerrar = emEl("button", "", "✕", cab);
+  cerrar.type = "button";
+  cerrar.style.cssText = "background:none;border:none;color:#fff;font-size:20px;cursor:pointer";
+  cerrar.onclick = () => fondo.remove();
+  const cuerpo = emEl("div", "", null, fondo);
+  cuerpo.style.cssText = "flex:1;overflow:auto;padding:14px";
+  cuerpo.id = "bz-cuerpo";
+  bzPintar(cuerpo, false);
+}
+async function bzPintar(cuerpo, todas) {
+  cuerpo.textContent = "";
+  const d = await bzApi(todas ? "?todas=1" : "");
+  if (!d.ok) { emEl("p", "", d.error || "No se ha podido cargar el buzón.", cuerpo); return; }
+  const aviso = emEl("p", "", "Cuéntanos un fallo, una mejora o una duda de la app. No escribas datos de huéspedes (nombres, teléfonos, correos) ni códigos o claves.", cuerpo);
+  aviso.style.cssText = "background:#fff7e0;border-radius:10px;padding:10px;font-size:13px;margin:0 0 12px";
+  const tipo = emEl("select", "", null, cuerpo);
+  tipo.id = "bz-tipo";
+  tipo.style.cssText = "width:100%;padding:10px;margin-bottom:8px;border-radius:10px;border:1.5px solid #ccc;font-size:15px";
+  Object.entries(d.tipos).forEach(([k, v]) => { const o = emEl("option", "", v, tipo); o.value = k; });
+  const texto = emEl("textarea", "", null, cuerpo);
+  texto.id = "bz-texto"; texto.maxLength = 1000; texto.rows = 4; texto.placeholder = "Cuéntalo con tus palabras (qué pasó, qué esperabas…)";
+  texto.style.cssText = "width:100%;box-sizing:border-box;padding:10px;margin-bottom:8px;border-radius:10px;border:1.5px solid #ccc;font-size:15px";
+  const pantalla = emEl("input", "", null, cuerpo);
+  pantalla.id = "bz-pantalla"; pantalla.maxLength = 80; pantalla.placeholder = "¿En qué pantalla? (opcional)";
+  pantalla.style.cssText = "width:100%;box-sizing:border-box;padding:10px;margin-bottom:8px;border-radius:10px;border:1.5px solid #ccc;font-size:15px";
+  const msg = emEl("div", "", null, cuerpo);
+  msg.style.cssText = "font-size:13px;margin-bottom:8px;min-height:16px";
+  const enviar = emEl("button", "", "Enviar", cuerpo);
+  enviar.type = "button"; enviar.id = "bz-enviar";
+  enviar.style.cssText = "width:100%;padding:13px;border-radius:12px;border:none;background:#1d3557;color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin-bottom:16px";
+  enviar.onclick = async () => {
+    enviar.disabled = true;
+    const r = await bzApi("", {method: "POST", body: JSON.stringify({tipo: tipo.value, texto: texto.value, pantalla: pantalla.value})});
+    enviar.disabled = false;
+    if (!r.ok) { msg.textContent = r.error || "No se ha podido enviar."; msg.style.color = "#b00020"; return; }
+    bzPintar(cuerpo, todas);
+  };
+  const t = emEl("h3", "", d.todas ? "Todas las entradas" : "Mis entradas", cuerpo);
+  t.style.cssText = "margin:6px 0 8px;font-size:15px";
+  if (d.puede_gestionar) {
+    const alt = emEl("button", "", d.todas ? "Ver solo las mías" : "Ver las de todos", cuerpo);
+    alt.type = "button"; alt.id = "bz-alternar";
+    alt.style.cssText = "margin-bottom:10px;padding:8px 12px;border-radius:10px;border:1.5px solid #ccc;background:#fff;font-weight:700;cursor:pointer";
+    alt.onclick = () => bzPintar(cuerpo, !d.todas);
+  }
+  if (!d.entradas.length) emEl("p", "", "Todavía no hay entradas.", cuerpo);
+  d.entradas.forEach((e) => {
+    const caja = emEl("div", "", null, cuerpo);
+    caja.style.cssText = "border:1.5px solid #e2e2e2;border-radius:12px;padding:10px;margin-bottom:10px";
+    const quien = d.todas && e.perfil ? ` · ${e.nombre || e.perfil}` : "";
+    emEl("div", "", `${d.tipos[e.tipo] || e.tipo} · ${BZ_ESTADOS[e.estado] || e.estado}${quien}`, caja).style.cssText = "font-weight:700;font-size:13px";
+    emEl("div", "", (e.ts || "").replace("T", " ").slice(0, 16) + (e.pantalla ? ` · ${e.pantalla}` : ""), caja).style.cssText = "font-size:12px;color:#666;margin-bottom:4px";
+    emEl("div", "", e.texto, caja).style.cssText = "white-space:pre-wrap;font-size:14px";
+    if (e.respuesta) {
+      const resp = emEl("div", "", `💬 ${e.respondido_por || "Respuesta"}: ${e.respuesta}`, caja);
+      resp.style.cssText = "background:#eef6ff;border-radius:8px;padding:8px;margin-top:6px;font-size:14px;white-space:pre-wrap";
+    }
+    if (d.puede_gestionar) {
+      const est = emEl("select", "bz-estado", null, caja);
+      est.style.cssText = "width:100%;padding:8px;margin-top:8px;border-radius:8px;border:1.5px solid #ccc";
+      d.estados.forEach((x) => { const o = emEl("option", "", BZ_ESTADOS[x] || x, est); o.value = x; if (x === e.estado) o.selected = true; });
+      const resp = emEl("textarea", "bz-respuesta", null, caja);
+      resp.rows = 2; resp.maxLength = 1000; resp.placeholder = "Respuesta (la verá quien escribió)"; resp.value = e.respuesta || "";
+      resp.style.cssText = "width:100%;box-sizing:border-box;padding:8px;margin-top:6px;border-radius:8px;border:1.5px solid #ccc";
+      const guardar = emEl("button", "bz-guardar", "Guardar", caja);
+      guardar.type = "button";
+      guardar.style.cssText = "margin-top:6px;padding:9px 14px;border-radius:10px;border:none;background:#1d3557;color:#fff;font-weight:700;cursor:pointer";
+      guardar.onclick = async () => {
+        guardar.disabled = true;
+        const r = await bzApi("/estado", {method: "POST", body: JSON.stringify({id: e.id, estado: est.value, respuesta: resp.value})});
+        guardar.disabled = false;
+        if (!r.ok) { alert(r.error || "No se ha podido guardar."); return; }
+        bzPintar(cuerpo, d.todas);
+      };
+    }
+  });
 }
 
 function emPreguntar(texto) {

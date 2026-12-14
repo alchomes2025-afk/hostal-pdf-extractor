@@ -76,6 +76,10 @@ PERMISOS_RUTAS = {
     "operativa.kb_guardar": (a.ENTRENAMIENTO,),
     "operativa.kb_borrar": (a.ENTRENAMIENTO,),
     "operativa.kb_importar_sistema": (a.ENTRENAMIENTO,),
+    # Buzón de sugerencias e incidencias: todos dejan y ven lo suyo; el propietario gestiona
+    "buzon.buzon_crear": (a.BUZON_ENVIAR,),
+    "buzon.buzon_listar": (a.BUZON_ENVIAR,),
+    "buzon.buzon_estado": (a.BUZON_GESTIONAR,),
     # Entrenamiento: entrevista a Ione (solo el propietario)
     "entrenamiento.temas": (a.ENTRENAMIENTO,),
     "entrenamiento.sesion": (a.ENTRENAMIENTO,),
