@@ -42,7 +42,11 @@ def entrada():
 
 @operativa_bp.route("/kb", methods=["GET"])
 def kb_listar():
-    return jsonify({"ok": True, "entradas": kb.entradas(None, forzar=True), "tipos": list(kb.TIPOS_EDITABLES)})
+    todas = kb.entradas(None, forzar=True)
+    # Solo lectura: las entradas ya guardadas que HOY no pasarían el filtro anti-secretos (no se tocan; el propietario decide qué hacer con ellas).
+    sospechosas = {e["id"]: m for e in todas
+                   if (m := kb.texto_sospechoso(f"{e.get('titulo', '')}\n{e.get('contenido', '')}\n{' '.join(e.get('etiquetas') or [])}", permitir_contacto=(e.get("tipo") == "telefono")))}
+    return jsonify({"ok": True, "entradas": todas, "tipos": list(kb.TIPOS_EDITABLES), "sospechosas": sospechosas})
 
 
 @operativa_bp.route("/kb", methods=["POST"])

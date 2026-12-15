@@ -147,9 +147,10 @@ def validar(datos):
         limpio["perfiles"] = [p for p in dict.fromkeys(perfiles) if p in PERFILES]
         if not limpio["perfiles"]:
             raise ErrorKB("Indica a qué perfiles va dirigida esta entrada del sistema")
-        motivo = texto_sospechoso(f"{titulo}\n{contenido}\n{' '.join(etiquetas)}")
-        if motivo:
-            raise ErrorKB(f"Esta entrada no se puede guardar: {motivo}")
+    # El filtro anti-secretos vale para TODOS los tipos (PIN, códigos, claves, tokens, enlaces con token); solo «telefono» puede llevar teléfonos y correos (proveedores).
+    motivo = texto_sospechoso(f"{titulo}\n{contenido}\n{' '.join(etiquetas)}", permitir_contacto=(tipo == "telefono"))
+    if motivo:
+        raise ErrorKB(f"Esta entrada no se puede guardar: {motivo}. Quita ese dato (los PIN, códigos y claves no se guardan aquí).")
     return limpio
 
 
@@ -158,13 +159,15 @@ _PATRONES_SECRETO = (
     (re.compile(r"whsec_|\bBearer\s|\bgsk_|\bsk-[A-Za-z0-9]|api[_ -]?key\s*[:=]", re.IGNORECASE), "parece una clave o un token"),
     (re.compile(r"(?<![\w.:/-])\d{4,6}(?![\w.:/-])"), "lleva un número de 4 a 6 cifras (¿un PIN o un código?)"),
     (re.compile(r"[A-Za-z0-9_\-]{28,}"), "lleva una cadena larga que parece un token"),
-    (re.compile(r"\+\d{8,}|\b[\w.+-]+@[\w-]+\.[\w.]+\b"), "lleva un teléfono o un correo"),
+    (re.compile(r"[?&;](?:token|access_token|key|api_?key|apikey|secret|sig|signature|pin|password|pwd|code)=[^\s&]{3,}", re.IGNORECASE), "lleva un enlace con un token o una clave"),
+    (re.compile(r"\b(?:pin|c[oó]digo|clave|contrase[ñn]a|password)\b[^.\n]{0,30}?(?:\bes\b|:|=)\s*(?=[A-Za-z0-9#*]*\d)[A-Za-z0-9#*]{4,}", re.IGNORECASE), "parece decir un PIN, código o clave"),
 )
+_PATRON_CONTACTO = (re.compile(r"\+\d{8,}|\b[\w.+-]+@[\w-]+\.[\w.]+\b"), "lleva un teléfono o un correo")
 
 
-def texto_sospechoso(texto):
+def texto_sospechoso(texto, permitir_contacto=False):
     """Motivo (texto) si el texto parece llevar un secreto o un dato personal; None si está limpio. Incluye cualquier valor real de las variables de Render de códigos y claves."""
-    for patron, motivo in _PATRONES_SECRETO:
+    for patron, motivo in _PATRONES_SECRETO + (() if permitir_contacto else (_PATRON_CONTACTO,)):
         if patron.search(texto):
             return motivo
     from services.diagnosticos import VARIABLES_OBSERVADAS
