@@ -34,6 +34,7 @@ TABLA = {
     a.CONTACTO_HUESPED: {"propietario", "gestor", "gestor_primavera"},
     a.BUZON_ENVIAR: {"propietario", "gestor_primavera", "gestor", "sustituto", "limpieza"},
     a.BUZON_GESTIONAR: {"propietario"},
+    a.MANUAL_VER: {"propietario", "gestor_primavera", "gestor", "sustituto", "limpieza"},
 }
 
 
@@ -87,7 +88,7 @@ class Permisos(unittest.TestCase):
         self.assertFalse(a.tiene("gestor_primavera", a.EMERGENCIA))
 
     def test_la_limpiadora_solo_tiene_lo_suyo(self):
-        self.assertEqual(a.PERFILES["limpieza"].permisos, {a.LIMPIEZA_CALENDARIO, a.LIMPIEZA_MARCAR, a.BUZON_ENVIAR})
+        self.assertEqual(a.PERFILES["limpieza"].permisos, {a.LIMPIEZA_CALENDARIO, a.LIMPIEZA_MARCAR, a.BUZON_ENVIAR, a.MANUAL_VER})
 
     def test_solo_el_sustituto_es_auditado_y_pide_nombre(self):
         self.assertEqual({p.id for p in a.PERFILES.values() if p.auditado}, {"sustituto"})
