@@ -151,6 +151,61 @@ class Importar(unittest.TestCase):
         self.assertEqual(guardado["estado"], "aprobado")
 
 
+class GuardaNoRecogido(unittest.TestCase):
+    """El MODELO contesta «no recogido» sin llamar a ninguna herramienta: el servidor busca y repite la ronda (una vez)."""
+
+    class Resp:
+        status_code = 200
+        def __init__(self, mensaje): self.m = mensaje
+        def json(self): return {"choices": [{"message": self.m}]}
+
+    def correr(self, ctx, pregunta, guion):
+        """guion: función(messages) → mensaje del modelo. Devuelve (respuesta, lista de listas de mensajes vistos por el modelo)."""
+        vistos = []
+
+        def falso(messages, deadline, con_herramientas, ctx=None):
+            vistos.append([dict(m) for m in messages])
+            return self.Resp(guion(messages, len(vistos)))
+        with mock.patch.object(kb, "entradas", side_effect=lambda estado="aprobado", forzar=False, primavera=True: aprobadas()), mock.patch.object(asist, "_llamar_groq", falso):
+            r, status = asist.responder([{"role": "user", "content": pregunta}], ctx)
+        return r, vistos
+
+    NO_RECOGIDO = {"content": "Eso todavía no está recogido: consúltalo con Ione."}
+    PREGUNTA = "¿qué puedo hacer si un huésped no ha recibido el enlace de check-in?"
+
+    def test_sin_herramienta_busca_el_servidor_y_la_respuesta_trae_la_entrada(self):
+        def guion(messages, n):
+            if n == 1:
+                return self.NO_RECOGIDO
+            herramienta = [m for m in messages if m.get("role") == "tool"][-1]["content"]
+            titulo = json.loads(herramienta)["entradas"][0]["titulo"]
+            return {"content": f"Según la guía: {titulo}"}
+        r, vistos = self.correr({"perfil": "propietario", "operativa": True}, self.PREGUNTA, guion)
+        self.assertTrue(r["ok"])
+        self.assertIn("enlace de check-in", r["respuesta"])
+        self.assertNotIn("todavía no está recogido", r["respuesta"])
+        self.assertEqual(len(vistos), 2)
+
+    def test_si_de_verdad_no_hay_nada_se_deja_la_respuesta_y_no_se_repite(self):
+        r, vistos = self.correr({"perfil": "propietario", "operativa": True}, "¿cuál es la capital de Mongolia exactamente?", lambda m, n: self.NO_RECOGIDO)
+        self.assertIn("todavía no está recogido", r["respuesta"])
+        self.assertEqual(len(vistos), 1)
+
+    def test_el_perfil_sigue_mandando_en_la_guarda(self):
+        r, vistos = self.correr({"perfil": "gestor", "operativa": False}, "¿cómo es la arquitectura de render firebase y el despliegue?", lambda m, n: self.NO_RECOGIDO)
+        self.assertIn("todavía no está recogido", r["respuesta"])   # lo técnico es solo del propietario: no se inyecta nada
+        self.assertEqual(len(vistos), 1)
+
+    def test_si_ya_busco_no_hay_guarda(self):
+        def guion(messages, n):
+            if n == 1:
+                return {"content": "", "tool_calls": [{"id": "x", "type": "function", "function": {"name": "buscar_operativa", "arguments": json.dumps({"consulta": "algo muy raro zzzz"})}}]}
+            return self.NO_RECOGIDO
+        r, vistos = self.correr({"perfil": "propietario", "operativa": True}, "algo muy raro zzzz", guion)
+        self.assertEqual(len(vistos), 2)   # buscó el modelo (sin resultado): no se repite por la guarda
+        self.assertIn("todavía no está recogido", r["respuesta"])
+
+
 class Rutas(unittest.TestCase):
     def test_importar_solo_con_permiso_de_entrenamiento(self):
         import rutas_permisos
