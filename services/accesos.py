@@ -48,13 +48,14 @@ LIMPIEZA_MARCAR = "limpieza.marcar"
 IDENTIFICAR = "acceso.identificar_dispositivo"  # decir si un dispositivo es de Ione o de Adrián (solo el propietario)
 PRIMAVERA = "propiedad.primavera"              # ver cualquier cosa de La Casa de la Primavera: calendario, reservas, asistente, incidencias, emergencias
 CONTACTO_HUESPED = "huespedes.contacto"      # el asistente puede dar el correo de un huésped (propietario, 2486 y 9999; no el sustituto)
+MANUAL_VER = "manual.ver"                      # leer el manual de la app, filtrado por el perfil (todos los perfiles)
 ASISTENTE_LIMPIEZA = "asistente.limpieza"      # el asistente ACOTADO de la limpiadora: solo el calendario de la casa (ocupado/libre, llegadas y salidas, incidencias) y la app
 BUZON_ENVIAR = "buzon.enviar"                  # dejar y ver sus propias entradas del Buzón de sugerencias e incidencias (todos los perfiles)
 BUZON_GESTIONAR = "buzon.gestionar"            # ver todas las entradas del Buzón, cambiar su estado y responder (propietario)
 SISTEMA = "sistema.diagnostico"                # rutas de diagnóstico y mantenimiento (/logs, /test-*, /debug-*, /fix-zero-prices…)
 
 TODOS = (CALENDARIO, RESERVAS, PRECIOS, ASISTENTE, ASISTENTE_COMPLETO, FINANZAS_PRIMAVERA, FINANZAS_HOSTAL, FACTURAS, EMERGENCIA, EMERGENCIA_SIN_PIN,
-         EMERGENCIA_VER_PIN, OPERATIVA, ENTRENAMIENTO, HISTORIAL, INCIDENCIAS_VER, LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR, SISTEMA, PRIMAVERA, IDENTIFICAR, CONTACTO_HUESPED, BUZON_ENVIAR, BUZON_GESTIONAR, ASISTENTE_LIMPIEZA)
+         EMERGENCIA_VER_PIN, OPERATIVA, ENTRENAMIENTO, HISTORIAL, INCIDENCIAS_VER, LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR, SISTEMA, PRIMAVERA, IDENTIFICAR, CONTACTO_HUESPED, BUZON_ENVIAR, BUZON_GESTIONAR, MANUAL_VER, ASISTENTE_LIMPIEZA)
 
 
 @dataclass(frozen=True)
@@ -72,7 +73,7 @@ class Perfil:
         return permiso in self.permisos
 
 
-_GESTOR = frozenset({CALENDARIO, RESERVAS, ASISTENTE, CONTACTO_HUESPED, BUZON_ENVIAR})
+_GESTOR = frozenset({CALENDARIO, RESERVAS, ASISTENTE, CONTACTO_HUESPED, BUZON_ENVIAR, MANUAL_VER})
 
 PERFILES = {
     "propietario": Perfil("propietario", "Propietario (Ione y Adrián)", frozenset(p for p in TODOS if p not in (LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR, ASISTENTE_LIMPIEZA)),
@@ -81,7 +82,7 @@ PERFILES = {
                                nombre_fijo="Hermann"),
     "gestor": Perfil("gestor", "Gestor", _GESTOR, pregunta_nombre=True),
     "sustituto": Perfil("sustituto", "Sustituto de Ione", (_GESTOR - {CONTACTO_HUESPED}) | {EMERGENCIA, EMERGENCIA_VER_PIN, OPERATIVA}, auditado=True, pide_nombre=True),
-    "limpieza": Perfil("limpieza", "Limpieza", frozenset({LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR, BUZON_ENVIAR, ASISTENTE_LIMPIEZA})),
+    "limpieza": Perfil("limpieza", "Limpieza", frozenset({LIMPIEZA_CALENDARIO, LIMPIEZA_MARCAR, BUZON_ENVIAR, ASISTENTE_LIMPIEZA, MANUAL_VER})),
 }
 
 _PIN_POR_PERFIL = {

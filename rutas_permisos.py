@@ -77,6 +77,8 @@ PERMISOS_RUTAS = {
     "operativa.kb_borrar": (a.ENTRENAMIENTO,),
     "operativa.kb_importar_sistema": (a.ENTRENAMIENTO,),
     # Buzón de sugerencias e incidencias: todos dejan y ven lo suyo; el propietario gestiona
+    # El manual de la app, filtrado por el perfil (todos)
+    "manual.manual_ver": (a.MANUAL_VER,),
     "buzon.buzon_crear": (a.BUZON_ENVIAR,),
     "buzon.buzon_listar": (a.BUZON_ENVIAR,),
     "buzon.buzon_estado": (a.BUZON_GESTIONAR,),
