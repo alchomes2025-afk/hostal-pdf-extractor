@@ -102,6 +102,19 @@ class FiltradoPorPerfil(unittest.TestCase):
             self.assertEqual(kb.buscar("arquitectura render firebase despliegue"), [])
             self.assertEqual(kb.temas(), [])
 
+    def test_buscar_operativa_cae_al_sistema_si_no_hay_nada(self):
+        """Fallo real: «huésped no ha recibido el enlace» existe en el sistema y la operativa decía «no recogido»."""
+        with mock.patch.object(kb, "entradas", side_effect=lambda estado="aprobado", forzar=False, primavera=True: aprobadas()):
+            r = asist.ejecutar_herramienta("buscar_operativa", {"consulta": "un huésped no ha recibido el enlace de check-in"}, {"perfil": "propietario"})
+            self.assertTrue(r["entradas"])
+            self.assertTrue(any("enlace" in e["titulo"].lower() for e in r["entradas"]))
+            # el perfil sigue mandando: un perfil sin esa entrada no la recibe por esta vía
+            r2 = asist.ejecutar_herramienta("buscar_operativa", {"consulta": "arquitectura render firebase despliegue"}, {"perfil": "gestor"})
+            self.assertFalse({e["titulo"] for e in r2["entradas"]} & {s["titulo"] for s in SEMILLAS if s["id"] in TECNICAS})
+            # sin perfil no se consulta el sistema
+            r3 = asist.ejecutar_herramienta("buscar_operativa", {"consulta": "un huésped no ha recibido el enlace de check-in"}, {})
+            self.assertEqual(r3["entradas"], [])
+
     def test_solo_aprobadas(self):
         borradores = [{**e, "estado": "borrador"} for e in aprobadas()]
         with mock.patch.object(kb, "entradas", side_effect=lambda estado="aprobado", forzar=False, primavera=True: [e for e in borradores if estado is None or e["estado"] == estado]):
