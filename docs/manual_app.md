@@ -66,7 +66,7 @@ llamar GET /mobile/all-data
 llamar GET /mobile/check-changes?since=2026-12-14T08:00:00
 ```
 
-<!--si: asistente.usar|asistente.limpieza-->
+<!--si: asistente.usar-->
 ### 3.2 Asistente de la app (lectura, salvo los borradores de correo)
 
 `POST /mobile/assistant` — es el mismo asistente de la pestaña 💬 del móvil. **[L]**

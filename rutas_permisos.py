@@ -37,7 +37,7 @@ PERMISOS_RUTAS = {
     "mobile.mobile_finance": (a.FINANZAS_PRIMAVERA, a.FINANZAS_HOSTAL),
     "mobile.mobile_finance_desglose": (a.FACTURAS,),
     # Asistente y envío de emergencia
-    "mobile.mobile_assistant": (a.ASISTENTE,),
+    "mobile.mobile_assistant": (a.ASISTENTE, a.ASISTENTE_LIMPIEZA),
     "mobile.mobile_assistant_preparar_codigos": (a.EMERGENCIA,),
     "mobile.mobile_assistant_enviar_codigos": (a.EMERGENCIA,),
     # Diagnóstico y mantenimiento

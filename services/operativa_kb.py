@@ -241,16 +241,34 @@ def temas_sistema(perfil, primavera=True):
 
 
 def importar_borradores(usuario=""):
-    """Carga las entradas de services/kb_sistema_borradores.json como BORRADOR. No pisa nada que ya exista (aprobado, borrador o editado). Devuelve {"creadas", "existentes"}."""
+    """Carga las entradas de services/kb_sistema_borradores.json como BORRADOR. No pisa el TEXTO de nada que ya exista (aprobado, borrador o editado).
+    Sí ajusta el campo `perfiles` de las existentes (tipo sistema) a lo que dicen las semillas, con una regla prudente: quitar perfiles (restringir) se aplica siempre;
+    ampliarlos solo si el texto aprobado sigue siendo idéntico al de la semilla (nadie lo ha editado). Devuelve {"creadas", "existentes", "perfiles_actualizados", "perfiles_pendientes"}."""
     if config.db is None:
         raise ErrorKB("La base de conocimiento no está disponible ahora mismo", 503)
     with open(RUTA_BORRADORES, encoding="utf-8") as f:
         semillas = json.load(f)
-    existentes = {e["id"] for e in entradas(None, forzar=True)}
-    creadas = []
+    previas = {e["id"]: e for e in entradas(None, forzar=True)}
+    existentes = set(previas)
+    creadas, actualizados, pendientes = [], [], []
     for s in semillas:
         doc_id = _doc_id(s.get("id"))
-        if not doc_id or doc_id in existentes:
+        if doc_id in existentes:
+            previa = previas[doc_id]
+            if previa.get("tipo") == TIPO_SISTEMA and sorted(previa.get("perfiles") or []) != sorted(s.get("perfiles") or []):
+                nuevos = list(s.get("perfiles") or [])
+                restringe = set(nuevos) <= set(previa.get("perfiles") or [])
+                if restringe or str(previa.get("contenido") or "").strip() == str(s.get("contenido") or "").strip():
+                    try:
+                        config.db.collection(COLECCION).document(doc_id).update({"perfiles": nuevos, "actualizado": datetime.now(timezone.utc).isoformat(timespec="seconds"), "editado_por": str(usuario or "")[:40]})
+                    except Exception as e:
+                        logger.error(f"[operativa_kb] No se pudieron ajustar los perfiles de {doc_id}: {e}")
+                        raise ErrorKB("No se ha podido importar. Inténtalo de nuevo.", 502)
+                    actualizados.append(doc_id)
+                else:
+                    pendientes.append(doc_id)   # el texto aprobado ya no es el de la semilla: ampliar a más perfiles lo decide quien lo revisa
+            continue
+        if not doc_id:
             continue
         limpio = validar({**s, "tipo": TIPO_SISTEMA, "estado": "borrador"})
         limpio.update(actualizado=datetime.now(timezone.utc).isoformat(timespec="seconds"), editado_por=str(usuario or "")[:40])
@@ -261,7 +279,7 @@ def importar_borradores(usuario=""):
             raise ErrorKB("No se ha podido importar. Inténtalo de nuevo.", 502)
         creadas.append(doc_id)
     olvidar_cache()
-    return {"creadas": len(creadas), "existentes": len(semillas) - len(creadas)}
+    return {"creadas": len(creadas), "existentes": len(semillas) - len(creadas), "perfiles_actualizados": actualizados, "perfiles_pendientes": pendientes}
 
 
 def indice(primavera=True):
