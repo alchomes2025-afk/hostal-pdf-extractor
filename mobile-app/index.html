@@ -713,6 +713,7 @@ body.sin-registro #btn-history{display:none!important}
     <div id="lc-nav"><button type="button" id="lc-prev" onclick="lcMes(-1)">‹</button><span id="lc-mes"></span><button type="button" id="lc-next" onclick="lcMes(1)">›</button></div>
     <div id="lc-grid"></div>
     <div id="lc-msg"></div>
+    <button type="button" id="lc-asistente" onclick="abrirAsistenteLimpieza()" style="display:block;width:100%;margin:10px 0;padding:12px;border-radius:12px;border:1.5px solid #ccc;background:#fff;font-weight:700;font-size:14px">💬 Preguntar al asistente</button>
     <button type="button" id="lc-buzon" onclick="abrirBuzon()" style="display:block;width:100%;margin:10px 0;padding:12px;border-radius:12px;border:1.5px solid #ccc;background:#fff;font-weight:700;font-size:14px">📬 Sugerencias y problemas</button>
     <button type="button" id="lc-salir" onclick="location.reload()">Salir</button>
   </div>
@@ -1165,7 +1166,7 @@ function aplicarSesion(d) {
   PERMISOS = new Set(d.permisos || []);
   IS_ADMIN = tiene("finanzas.hostal");
   const clases = document.body.classList;
-  clases.toggle("sin-asistente", !tiene("asistente.usar"));
+  clases.toggle("sin-asistente", !(tiene("asistente.usar") || tiene("asistente.limpieza")));
   clases.toggle("sin-emergencia", !tiene("emergencia.enviar"));
   clases.toggle("sin-facturas", !tiene("finanzas.facturas"));
   clases.toggle("sin-precios", !tiene("precios.escribir"));
@@ -4072,7 +4073,7 @@ async function abrirEditorKb() {
     importar.disabled = true;
     const r = await opApi("/kb/importar-sistema", {method: "POST", body: "{}"});
     importar.disabled = false;
-    alert(r.ok ? `Borradores creados: ${r.creadas}. Ya existían: ${r.existentes}. Revísalos y apruébalos uno a uno.` : (r.error || "No se ha podido importar."));
+    alert(r.ok ? `Borradores creados: ${r.creadas}. Ya existían: ${r.existentes}. Perfiles ajustados: ${(r.perfiles_actualizados || []).length}. Revisa y aprueba los borradores nuevos uno a uno.` : (r.error || "No se ha podido importar."));
     if (r.ok) abrirEditorKb();
   };
   emEl("p", "op-vacio", "Solo lo APROBADO lo ven el sustituto y el asistente. Lo recién aprendido queda como borrador hasta que lo revises.", cuerpo);
@@ -4356,6 +4357,11 @@ async function bzApi(ruta, opciones) {
     const r = await fetch(`${API}/buzon${ruta}`, {headers: {"content-type": "application/json"}, ...opciones});
     return await r.json();
   } catch (_) { return {ok: false, error: "No se ha podido conectar. Inténtalo de nuevo."}; }
+}
+function abrirAsistenteLimpieza() {   // el panel del asistente va por encima de la pantalla de limpieza
+  const panel = $("#as-panel");
+  panel.style.zIndex = "70";
+  if (panel.style.display !== "flex") toggleAsistente();
 }
 function abrirBuzon() {
   let fondo = document.getElementById("bz-fondo");

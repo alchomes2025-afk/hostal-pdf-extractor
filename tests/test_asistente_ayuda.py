@@ -82,7 +82,10 @@ class GuiaCoherenteConPermisos(unittest.TestCase):
         self.esperar("guia-finanzas", [accesos.FINANZAS_PRIMAVERA, accesos.FINANZAS_HOSTAL])
         self.esperar("guia-facturas", [accesos.FACTURAS])
         self.esperar("guia-emergencia", [accesos.EMERGENCIA])
-        self.esperar("guia-operativa", [accesos.OPERATIVA])
+        self.assertEqual(sorted(self.SEMILLAS["guia-operativa"]["perfiles"]), sorted(set(self.perfiles_con(accesos.OPERATIVA)) | {"gestor", "gestor_primavera"}))   # la guía es de todos, cada uno en su ámbito
+        self.assertEqual(sorted(self.SEMILLAS["sis-codigos-llegada"]["perfiles"]), sorted(ASISTENTE))   # cómo llegan los códigos: general
+        self.esperar("sis-codigos-acceso", [accesos.EMERGENCIA])           # el procedimiento de emergencia: solo quien lo puede hacer
+        self.assertEqual(sorted(self.SEMILLAS["guia-limpieza"]["perfiles"]), ["limpieza", "propietario"])
         self.esperar("guia-operativa-propietario", [accesos.ENTRENAMIENTO])
         self.esperar("guia-historial-cambios", [accesos.SISTEMA])
         self.esperar("guia-reservas-bloqueos", [accesos.RESERVAS])

@@ -104,6 +104,26 @@
     "contenido": "Normalmente el huésped ve sus códigos en la tarjeta de su enlace de check-in, cuando está alojado (parte completado y desde las 15:00 del día de llegada). El asistente de la app nunca recita códigos de memoria.\nEmergencia (nada funciona): primero, si el parte no consta, usa enlace_parte_emergencia para dar al huésped el enlace de RPV de su habitación. Cuando el parte conste como completado, usa preparar_correo_codigos: deja un BORRADOR del correo con los códigos y la app muestra un botón «Enviar» que pulsa la persona; el asistente nunca envía nada. Quien no es propietario debe introducir antes el PIN de seguridad que le pide la app en su propio cuadro (el asistente no lo pide por el chat). Si la reserva incluye varias habitaciones y se repartieron los códigos por habitación, cada una lleva su propio mensaje."
   },
   {
+    "id": "sis-codigos-llegada",
+    "titulo": "Cómo llegan los códigos de acceso al huésped",
+    "perfiles": [
+      "propietario",
+      "gestor",
+      "gestor_primavera",
+      "sustituto"
+    ],
+    "etiquetas": [
+      "código",
+      "códigos",
+      "portal",
+      "urbanización",
+      "cajetín",
+      "acceso"
+    ],
+    "orden": 49,
+    "contenido": "Normalmente el huésped ve sus códigos en la tarjeta de su enlace de check-in, cuando está alojado (parte completado y desde las 15:00 del día de llegada). El asistente de la app nunca recita códigos de memoria."
+  },
+  {
     "id": "sis-perfiles",
     "titulo": "Perfiles de la app y qué puede ver cada uno",
     "perfiles": [
@@ -425,6 +445,8 @@
     "titulo": "Pestaña Operativa de Gestión",
     "perfiles": [
       "propietario",
+      "gestor",
+      "gestor_primavera",
       "sustituto"
     ],
     "orden": 270,
@@ -490,5 +512,23 @@
       "registro"
     ],
     "contenido": "El botón 📋 de la cabecera abre el historial de cambios de la app. Es una herramienta de diagnóstico y solo la ve el propietario."
+  },
+  {
+    "id": "guia-limpieza",
+    "titulo": "Tu pantalla de limpieza y cómo usar el asistente",
+    "perfiles": [
+      "propietario",
+      "limpieza"
+    ],
+    "etiquetas": [
+      "limpieza",
+      "calendario",
+      "incidencia",
+      "casa",
+      "primavera",
+      "asistente"
+    ],
+    "orden": 1,
+    "contenido": "Al entrar con tu PIN ves el calendario de La Casa de la Primavera: los días ocupados, los libres y los días con incidencia. Pulsa un día para marcar que NO puedes limpiar ese día (incidencia) y confírmalo con el tic; vuelve a pulsarlo para quitarla. Al marcar una incidencia se avisa a Ione y, si ese día hay una salida o una entrada de huéspedes, se le dice. No ves nombres, precios ni datos de huéspedes: solo ocupado o libre.\nEl botón «Preguntar al asistente» te contesta sobre qué días está ocupada o libre la casa, cuándo hay llegadas y salidas y qué días marcaste como incidencia, y cómo se usa tu pantalla. No puede darte datos de huéspedes, precios ni nada del hostal, ni marcar o quitar incidencias por ti. El botón «Sugerencias y problemas» sirve para contar un fallo, una mejora o una duda de la app (sin escribir datos de huéspedes ni códigos). Si algo no sale, pregunta a Ione."
   }
 ]

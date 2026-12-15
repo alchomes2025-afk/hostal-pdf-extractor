@@ -37,6 +37,7 @@ estos valores por defecto. En memoria solo se conserva su hash (PBKDF2-SHA256, s
 | `limpieza.ver_incidencias` | ✔ | ✔ | | | |
 | `limpieza.calendario` / `limpieza.marcar` | | | | | ✔ |
 | `huespedes.contacto` (el asistente da el CORREO de un huésped con `buscar_huesped`; nunca teléfono) | ✔ | ✔ | ✔ | | |
+| `asistente.limpieza` (asistente ACOTADO de la limpiadora: calendario de la casa —ocupado/libre, llegadas, salidas, incidencias—, ayuda de uso y su guía; sin nombres, contacto, precios, hostal, operativa ni sistema) | | | | | ✔ |
 | `buzon.enviar` (Buzón de sugerencias: dejar y ver SUS entradas) | ✔ | ✔ | ✔ | ✔ | ✔ |
 | `buzon.gestionar` (ver todas, cambiar estado y responder) | ✔ | | | | |
 | `sistema.diagnostico` | ✔ | | | | |

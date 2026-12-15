@@ -133,7 +133,7 @@ class Importar(unittest.TestCase):
         existente = {"id": SEMILLAS[0]["id"], "estado": "aprobado", "tipo": kb.TIPO_SISTEMA}
         with mock.patch.object(kb.config, "db", db), mock.patch.object(kb, "entradas", return_value=[existente]):
             r = kb.importar_borradores("Ana")
-        self.assertEqual(r, {"creadas": len(SEMILLAS) - 1, "existentes": 1})
+        self.assertEqual((r["creadas"], r["existentes"]), (len(SEMILLAS) - 1, 1))
         self.assertNotIn(SEMILLAS[0]["id"], docs)
         self.assertTrue(all(d["estado"] == "borrador" for d in docs.values()))
 
@@ -204,6 +204,38 @@ class GuardaNoRecogido(unittest.TestCase):
         r, vistos = self.correr({"perfil": "propietario", "operativa": True}, "algo muy raro zzzz", guion)
         self.assertEqual(len(vistos), 2)   # buscó el modelo (sin resultado): no se repite por la guarda
         self.assertIn("todavía no está recogido", r["respuesta"])
+
+
+    def _importar_con(self, previas):
+        cambios = {}
+
+        class Col:
+            def document(self, i):
+                return mock.Mock(set=lambda d: None, update=lambda d, _i=i: cambios.__setitem__(_i, d))
+
+        db = mock.Mock(collection=lambda n: Col())
+        with mock.patch.object(kb.config, "db", db), mock.patch.object(kb, "entradas", return_value=previas):
+            r = kb.importar_borradores("Ana")
+        return r, cambios
+
+    def test_ajusta_perfiles_de_las_existentes_con_prudencia(self):
+        por = {s["id"]: s for s in SEMILLAS}
+        ampliable = por["guia-operativa"]            # semilla: propietario, gestor, gestor_primavera, sustituto
+        restringible = por["sis-codigos-acceso"]     # semilla: propietario, sustituto
+        editada = por["guia-calendario"]
+        previas = [
+            {"id": ampliable["id"], "tipo": kb.TIPO_SISTEMA, "estado": "aprobado", "contenido": ampliable["contenido"], "perfiles": ["propietario", "sustituto"]},
+            {"id": restringible["id"], "tipo": kb.TIPO_SISTEMA, "estado": "aprobado", "contenido": "texto editado a mano", "perfiles": ["propietario", "gestor", "gestor_primavera", "sustituto"]},
+            {"id": editada["id"], "tipo": kb.TIPO_SISTEMA, "estado": "aprobado", "contenido": "otro texto editado", "perfiles": ["propietario"]},
+        ]
+        r, cambios = self._importar_con(previas)
+        self.assertEqual(cambios["guia-operativa"]["perfiles"], ampliable["perfiles"])               # ampliar: texto idéntico → se aplica
+        self.assertEqual(cambios["sis-codigos-acceso"]["perfiles"], ["propietario", "sustituto"])    # restringir: siempre
+        self.assertNotIn("guia-calendario", cambios)                                                 # ampliar con el texto editado: no se toca
+        self.assertEqual(r["perfiles_pendientes"], ["guia-calendario"])
+        self.assertEqual(sorted(r["perfiles_actualizados"]), ["guia-operativa", "sis-codigos-acceso"])
+        for c in cambios.values():
+            self.assertEqual(set(c), {"perfiles", "actualizado", "editado_por"})   # nunca el texto ni el estado
 
 
 class Rutas(unittest.TestCase):
