@@ -16,7 +16,8 @@ import re
 
 from flask import Blueprint, jsonify, request
 
-from config import API_TOKEN, ROOM_CONFIG, TEST_TOKEN
+from config import ROOM_CONFIG
+from services.token_admin import autorizado
 from services import grupos_acceso
 from services.acceso_correos import correo_codigos, correo_codigos_grupo, correo_enlace, correo_no_localizada
 from services.acceso_enlace import IDIOMAS, habilitado, url_checkin
@@ -144,7 +145,7 @@ def enviar_codigos():
     POST /enviar-codigos  { "token": "<admin>", "book_id": 94362309, "email": "...", "idioma": "en" }
     """
     data = request.get_json(silent=True) or {}
-    if str(data.get("token") or "") not in [t for t in (API_TOKEN, TEST_TOKEN) if t]:
+    if not autorizado(str(data.get("token") or "")):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     email = str(data.get("email") or "").strip()
     if len(email) > 254 or not _EMAIL.fullmatch(email):

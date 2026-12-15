@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from flask import Blueprint, request, jsonify
 
 import config
-from config import API_TOKEN, TEST_TOKEN
+from services.token_admin import autorizado
 
 logger = logging.getLogger(__name__)
 historial_bp = Blueprint("historial", __name__)
@@ -80,8 +80,7 @@ def historial_lista():
     GET /historial?token=<TOKEN>
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     if config.db is None:
         return jsonify({"ok": False, "error": "Firestore no configurado"}), 500
@@ -122,8 +121,7 @@ def historial_detalle(ref):
     GET /historial/9999000001?token=<TOKEN>
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     if config.db is None:
         return jsonify({"ok": False, "error": "Firestore no configurado"}), 500

@@ -6,7 +6,8 @@ import requests
 from datetime import timedelta
 from flask import Blueprint, request, jsonify
 
-from config import API_TOKEN, TEST_TOKEN, BEDS24_API_BASE, BEDS24_PROPERTY_ID, BEDS24_PROPERTY_IDS
+from services.token_admin import autorizado
+from config import BEDS24_API_BASE, BEDS24_PROPERTY_ID, BEDS24_PROPERTY_IDS
 from services import diagnosticos
 from services.acceso_enlace import crear_token, habilitado as enlaces_habilitados, verificar_token
 from services.beds24 import buscar_booking_por_id, get_beds24_access_token, _ref_en_booking
@@ -30,8 +31,7 @@ def ver_mensajes_beds24():
         /ver-mensajes-beds24?token=<TOKEN>&book_id=89432182
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
 
     book_id = request.args.get("book_id", "")
@@ -57,8 +57,7 @@ def diag_rpv():
         /diag-rpv?token=<TOKEN>&entorno=pre   (sandbox: datos ficticios)
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
 
     entorno = "pre" if request.args.get("entorno") == "pre" else "real"
@@ -76,8 +75,7 @@ def diag_enlaces():
     Uso: /diag-enlaces?token=<TOKEN>[&id=94352000]
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     resultado = {"ok": True, "habilitado": enlaces_habilitados(),
                  "firma_verifica": verificar_token(crear_token("12345")) == "12345" if enlaces_habilitados() else None,
@@ -99,8 +97,7 @@ def diag_rpv_pasado():
     Uso: /diag-rpv-pasado?token=<TOKEN>[&dias=3]
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     try:
         dias = max(1, min(int(request.args.get("dias", 3)), 30))
@@ -119,8 +116,7 @@ def diag_sin_importar():
     Uso: /diag-sin-importar?token=<TOKEN>
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     candidatas = [{k: v for k, v in c.items() if k != "huesped"} for c in candidatas_sin_importar()]
     return jsonify({"ok": True, "hoy": hoy_madrid().isoformat(), "candidatas": candidatas}), 200
@@ -141,8 +137,7 @@ def diag_bloqueos():
     Uso: /diag-bloqueos?token=<TOKEN>[&desde=2026-10-01&hasta=2026-12-31][&habitacion=720841][&q=Nombre Apellido]
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     from config import BEDS24_PROPERTY_IDS
     from services.rpv import TTL_SEGUNDO_PLANO, obtener_estado_partes
@@ -211,8 +206,7 @@ def diag_grupo():
     Uso: /diag-grupo?token=<TOKEN>&id=94617075
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     from services.beds24 import reservas_del_grupo
     booking = buscar_booking_por_id(request.args.get("id", ""))
@@ -233,8 +227,7 @@ def diag_estado():
     Uso: /diag-estado?token=<TOKEN>
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     import config
     from services.fechas import ahora_madrid
@@ -265,8 +258,7 @@ def diag_whatsapp():
     con resumen= manda el resumen real en lugar de la prueba y da su longitud)
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     from urllib.parse import quote
     from config import CALLMEBOT_API_KEY, CALLMEBOT_API_KEY_2, CALLMEBOT_PHONE, CALLMEBOT_PHONE_2
@@ -304,8 +296,7 @@ def diag_avisos():
     Uso: /diag-avisos?token=<TOKEN>[&enviar=1]
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     from config import AVISOS_EMAIL, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID, TELEGRAM_CHAT_ID_SOLO_SISTEMA
     from services import whatsapp as wa
@@ -340,7 +331,7 @@ def diag_avisos_enviados():
     Uso: /diag-avisos-enviados?token=<TOKEN>
     """
     token = request.args.get("token", "")
-    if token not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     datos = diagnosticos.avisos_enviados()
     if datos is None:
@@ -357,8 +348,7 @@ def diag_latencia_rpv():
     Uso: /diag-latencia-rpv?token=<TOKEN>
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     stats = rpv_latencia.estadisticas()
     tipica, fiable = rpv_latencia.espera_tipica_min(stats)
@@ -384,8 +374,7 @@ def ver_booking_completo():
         /ver-booking-completo?token=<TOKEN>&id=91615325&test_ref=6166763556
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
 
     booking_id = request.args.get("id", "")
@@ -442,8 +431,7 @@ def ver_reservas_dia_beds24():
         /ver-reservas-dia-beds24?token=<TOKEN>&fecha=2026-07-08&tipo=checkin
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
 
     fecha = request.args.get("fecha", hoy_madrid().isoformat())
@@ -507,7 +495,7 @@ def diag_contacto():
     Uso: /diag-contacto?token=<TOKEN>[&canal=expedia][&ref=2577279377][&dias=300]  (dias: hasta cuántos días por delante)
     """
     token = request.args.get("token", "")
-    if token not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     canal = request.args.get("canal", "").strip().lower()
     ref = request.args.get("ref", "").strip().lower()
@@ -570,7 +558,7 @@ def diag_ip():
     """Diagnóstico de solo lectura: qué cabeceras de IP llegan realmente a través de Render y cuál usa el límite de
     peticiones (services/limites.py::ip_cliente). Uso: /diag-ip?token=<TOKEN>"""
     from services.limites import ip_cliente
-    if request.args.get("token", "") not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
+    if not autorizado(request.args.get("token", "")):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     nombres = ("CF-Connecting-IP", "True-Client-IP", "X-Forwarded-For", "X-Real-IP")
     return jsonify({"ok": True, "ip_usada": ip_cliente(), "remote_addr": request.remote_addr,
@@ -581,7 +569,7 @@ def diag_ip():
 def diag_solapes():
     """Diagnóstico de solo lectura: reservas activas de la misma habitación que se pisan ahora mismo (posible sobreventa),
     sin enviar ningún aviso. Uso: /diag-solapes?token=<TOKEN>"""
-    if request.args.get("token", "") not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
+    if not autorizado(request.args.get("token", "")):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     try:
         solapes = diagnosticos.solapes()
@@ -596,7 +584,7 @@ def diag_calendario():
     en rangos compactos. Es lo que pinta de rojo la app de gestión (numAvail 0 sin reserva = bloqueo de calendario).
     Usa el token de la app de gestión, que sí tiene permiso sobre el inventario.
     Uso: /diag-calendario?token=<TOKEN>[&habitacion=720841][&desde=2026-11-01][&hasta=2027-06-30][&crudo=1]"""
-    if request.args.get("token", "") not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
+    if not autorizado(request.args.get("token", "")):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     try:
         datos = diagnosticos.calendario_habitacion(
@@ -612,6 +600,6 @@ def diag_variables():
     """Diagnóstico de solo lectura: cuáles de las variables de entorno de códigos, PIN y wifi están PUESTAS en Render (sí/no). NUNCA devuelve
     los valores. Sirve para saber si se puede quitar el valor por defecto de config.py sin romper nada.
     Uso: /diag-variables?token=<TOKEN>"""
-    if request.args.get("token", "") not in [t for t in [API_TOKEN, TEST_TOKEN] if t]:
+    if not autorizado(request.args.get("token", "")):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     return jsonify({"ok": True, **diagnosticos.variables_puestas()}), 200

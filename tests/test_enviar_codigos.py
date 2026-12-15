@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from flask import Flask
 
+import config
 import routes.acceso as acceso
 from services.acceso_correos import correo_codigos
 
@@ -16,7 +17,11 @@ class EnviarCodigos(unittest.TestCase):
         app = Flask(__name__)
         app.register_blueprint(acceso.acceso_bp)
         self.cliente = app.test_client()
-        for nombre, valor in (("API_TOKEN", "secreto"), ("TEST_TOKEN", ""), ("CODIGO_PORTAL", "130773"), ("CODIGO_URBANIZACION", "2308"),
+        for nombre, valor in (("API_TOKEN", "secreto"), ("API_TOKEN_ANTERIOR", ""), ("TEST_TOKEN", "")):
+            p = mock.patch.object(config, nombre, valor)
+            p.start()
+            self.addCleanup(p.stop)
+        for nombre, valor in (("CODIGO_PORTAL", "130773"), ("CODIGO_URBANIZACION", "2308"),
                               ("ROOM_CONFIG", {"702399": {"nombre": "Cala del Moraig", "pin": "213456"},
                                                "720841": {"nombre": "La Casa de la Primavera", "pin": "2486"},
                                                "1": {"nombre": "Sin codigo", "pin": ""}})):

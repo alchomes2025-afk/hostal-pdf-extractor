@@ -5,7 +5,7 @@ import logging
 from datetime import timedelta
 from flask import Blueprint, request, jsonify
 
-from config import API_TOKEN, TEST_TOKEN
+from services.token_admin import autorizado
 from services.resumen import generar_mensaje_resumen
 from services.whatsapp import enviar_whatsapp_callmebot
 from services.checkins_ultima_hora import marcar_anunciados
@@ -47,9 +47,8 @@ def resumen_whatsapp():
         hora   = request.args.get("hora")
         dia_param = request.args.get("dia", "")
 
-    # Acepta API_TOKEN o TEST_TOKEN (test1234)
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    # Acepta el token de administración (services/token_admin.py)
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
 
     dia = hoy_madrid() + timedelta(days=1) if dia_param == "manana" else hoy_madrid()

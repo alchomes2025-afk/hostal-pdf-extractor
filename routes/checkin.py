@@ -6,10 +6,11 @@ import logging
 import requests
 from datetime import date, datetime, timedelta, time as dtime
 from zoneinfo import ZoneInfo
+from services.token_admin import autorizado
 from flask import Blueprint, request, jsonify
 
 from config import (
-    API_TOKEN, TEST_TOKEN, ROOM_CONFIG, RPV_LINKS, TEST_BOOKINGS,
+    ROOM_CONFIG, RPV_LINKS, TEST_BOOKINGS,
     BEDS24_API_BASE, BEDS24_PROPERTY_ID,
 )
 from services import grupos_acceso
@@ -292,8 +293,7 @@ def diagnostico_checkin():
       3. check_in_ok   → parte enviado Y ya es hora de check-in (o huésped ya alojado)
     """
     token = request.args.get("token", "")
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
 
     MADRID_TZ     = ZoneInfo('Europe/Madrid')

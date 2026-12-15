@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from flask import Flask
 
+import config
 import routes.debug_diag as dd
 import mobile_routes
 
@@ -25,7 +26,7 @@ class DiagCalendario(unittest.TestCase):
         app = Flask(__name__)
         app.register_blueprint(dd.debug_bp)
         self.c = app.test_client()
-        for obj, nombre, valor in ((dd, "API_TOKEN", "t"), (dd, "TEST_TOKEN", ""),
+        for obj, nombre, valor in ((config, "API_TOKEN", "t"), (config, "API_TOKEN_ANTERIOR", ""), (config, "TEST_TOKEN", ""),
                                    (mobile_routes, "get_access_token", mock.Mock(return_value="tok"))):
             p = mock.patch.object(obj, nombre, valor)
             p.start()

@@ -7,7 +7,8 @@ import logging
 
 from flask import Blueprint, jsonify, request
 
-from config import API_TOKEN, APPS_SCRIPT_EMAIL_SECRET, TEST_TOKEN
+from config import APPS_SCRIPT_EMAIL_SECRET
+from services.token_admin import autorizado
 from services import rpv_webhook
 from services.rebotes import procesar_rebotes, ultimos_rebotes
 from services.reservas_correo import recibir_avisos, ultimos_avisos
@@ -46,7 +47,7 @@ def recibir_rebotes():
 def listar_rebotes():
     """Constancia: los últimos rebotes registrados (no de Booking). GET /rebotes?token=<TOKEN>[&limite=30]"""
     token = request.args.get("token", "")
-    if not any(_iguales(token, t) for t in (API_TOKEN, TEST_TOKEN)):
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     try:
         limite = max(1, min(int(request.args.get("limite", 30)), 100))
@@ -86,7 +87,7 @@ def recibir_avisos_reserva():
 def listar_avisos_reserva():
     """Constancia: los últimos avisos de reserva recibidos por correo y su estado. GET /reservas-correo?token=<TOKEN>[&limite=40]"""
     token = request.args.get("token", "")
-    if not any(_iguales(token, t) for t in (API_TOKEN, TEST_TOKEN)):
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     try:
         limite = max(1, min(int(request.args.get("limite", 40)), 100))
@@ -125,6 +126,6 @@ def webhook_rpv():
 def webhook_rpv_ultimos():
     """Constancia de los últimos avisos de RPV (en memoria, sin datos personales). GET /webhook-rpv/ultimos?token=<TOKEN>"""
     token = request.args.get("token", "")
-    if not any(_iguales(token, t) for t in (API_TOKEN, TEST_TOKEN)):
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
     return jsonify({"ok": True, "secretos_configurados": sorted(rpv_webhook._secretos()), "avisos": rpv_webhook.ultimos()})

@@ -7,12 +7,13 @@ import time
 import requests
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
+from services.token_admin import autorizado
 from flask import Blueprint, request, jsonify
 
 import config
 from config import CODIGO_PORTAL, CODIGO_URBANIZACION, WIFI_CLAVE_CASA, WIFI_CLAVE_HOSTAL
 from config import (
-    API_TOKEN, TEST_TOKEN, ROOM_CONFIG, TEST_BOOKINGS,
+    ROOM_CONFIG, TEST_BOOKINGS,
     BEDS24_REFRESH_TOKEN, BEDS24_API_BASE, BEDS24_PROPERTY_ID,
     RPV_API_KEY,
     CALLMEBOT_PHONE, CALLMEBOT_API_KEY, CALLMEBOT_PHONE_2, CALLMEBOT_API_KEY_2,
@@ -355,8 +356,7 @@ def watchdog():
     else:
         token = request.args.get("token", "")
 
-    tokens_validos = [t for t in [API_TOKEN, TEST_TOKEN] if t]
-    if token not in tokens_validos:
+    if not autorizado(token):
         return jsonify({"ok": False, "error": "No autorizado"}), 401
 
     resultados, problemas = evaluar_salud()

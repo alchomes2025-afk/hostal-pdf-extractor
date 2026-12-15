@@ -36,7 +36,8 @@ else:
 
 
 API_TOKEN            = os.environ.get("API_TOKEN", "")
-TEST_TOKEN           = os.environ.get("TEST_TOKEN", "test1234")
+API_TOKEN_ANTERIOR   = os.environ.get("API_TOKEN_ANTERIOR", "")   # opcional: el token anterior, válido mientras se cambia (services/token_admin.py)
+TEST_TOKEN           = os.environ.get("TEST_TOKEN", "")            # sin valor por defecto: sin la variable no hay token de prueba
 # ── WhatsApp CallMeBot ──────────────────────────────────────────────────────
 # CALLMEBOT_PHONE  : número en formato internacional sin '+' (ej: 34644597897)
 # CALLMEBOT_API_KEY: obtenida enviando "I allow callmebot to send me messages"
