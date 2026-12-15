@@ -163,6 +163,75 @@ class Topes(Base):
             self.assertEqual(self.c.get("/mobile/buzon", headers=cab("gestor", "Ana")).get_json()["entradas"], [])
 
 
+class Novedades(Base):
+    def setUp(self):
+        super().setUp()
+        self.avisadas = []
+        p = mock.patch.object(buzon, "_avisar_novedad", lambda titulo: self.avisadas.append(titulo))
+        p.start()
+        self.addCleanup(p.stop)
+
+    NOV = {"tipo": "mejora", "titulo": "Ya puedes dejar sugerencias", "texto": "En la app hay un botón 📬 para contarnos fallos, mejoras y dudas."}
+
+    def publicar(self, datos=None, perfil="propietario", nombre="Adrián"):
+        return self.c.post("/mobile/buzon/novedades", json=datos or self.NOV, headers=cab(perfil, nombre))
+
+    def test_solo_el_propietario_publica(self):
+        for perfil, nombre in PERFILES[1:]:
+            self.assertEqual(self.publicar(perfil=perfil, nombre=nombre).status_code, 403, perfil)
+        self.assertEqual(self.publicar().status_code, 200)
+
+    def test_cada_perfil_ve_solo_las_dirigidas_a_el_y_el_propietario_todas(self):
+        self.publicar({**self.NOV, "perfiles": ["gestor"]})
+        self.publicar({**self.NOV, "titulo": "Solo para el propietario"})
+        vistas = {}
+        for perfil, nombre in PERFILES:
+            vistas[perfil] = len(self.c.get("/mobile/buzon/novedades", headers=cab(perfil, nombre)).get_json()["novedades"])
+        self.assertEqual(vistas, {"propietario": 2, "gestor": 1, "gestor_primavera": 0, "sustituto": 0, "limpieza": 0})
+
+    def test_leidas_por_persona(self):
+        self.publicar({**self.NOV, "perfiles": ["gestor"]})
+        ana, bea = cab("gestor", "Ana"), cab("gestor", "Bea")
+        self.assertEqual(self.c.get("/mobile/buzon/novedades?no_leidas=1", headers=ana).get_json()["sin_leer"], 1)
+        self.assertEqual(self.c.post("/mobile/buzon/novedades/leer", json={}, headers=ana).get_json()["marcadas"], 1)
+        self.assertEqual(self.c.get("/mobile/buzon/novedades?no_leidas=1", headers=ana).get_json()["novedades"], [])
+        self.assertEqual(self.c.get("/mobile/buzon/novedades?no_leidas=1", headers=bea).get_json()["sin_leer"], 1)   # Bea no la ha leído
+        self.assertEqual(len(self.c.get("/mobile/buzon/novedades", headers=ana).get_json()["novedades"]), 1)       # sigue en la lista, como leída
+
+    def test_marcar_solo_las_indicadas_y_no_las_ajenas(self):
+        a = self.publicar({**self.NOV, "perfiles": ["gestor"]}).get_json()["id"]
+        b = self.publicar({**self.NOV, "titulo": "Otra novedad distinta", "perfiles": ["gestor"]}).get_json()["id"]
+        oculta = self.publicar({**self.NOV, "titulo": "Solo propietario aquí"}).get_json()["id"]
+        h = cab("gestor", "Ana")
+        r = self.c.post("/mobile/buzon/novedades/leer", json={"ids": [a, oculta]}, headers=h).get_json()
+        self.assertEqual(r["marcadas"], 1)   # la ajena no cuenta
+        self.assertEqual([n["id"] for n in self.c.get("/mobile/buzon/novedades?no_leidas=1", headers=h).get_json()["novedades"]], [b])
+        self.assertEqual(self.c.post("/mobile/buzon/novedades/leer", json={"ids": "x"}, headers=h).status_code, 400)
+
+    def test_la_entrada_origen_pasa_a_hecho_con_enlace(self):
+        entrada = self.dejar("limpieza").get_json()["id"]
+        nov = self.publicar({**self.NOV, "entrada_id": entrada}).get_json()["id"]
+        self.assertEqual((self.db.a[entrada]["estado"], self.db.a[entrada]["novedad_id"]), ("hecho", nov))
+        self.assertEqual(self.publicar({**self.NOV, "entrada_id": "no-existe"}).status_code, 404)
+
+    def test_validacion_y_datos_sensibles(self):
+        casos = [{**self.NOV, "tipo": "otra"}, {**self.NOV, "titulo": "ab"}, {**self.NOV, "texto": "El código es 130773"},
+                 {**self.NOV, "perfiles": ["inventado"]}, {**self.NOV, "perfiles": "gestor"}]
+        for datos in casos:
+            self.assertEqual(self.publicar(datos).status_code, 400, datos)
+
+    def test_el_aviso_es_opcional_y_solo_lleva_el_titulo(self):
+        self.publicar()
+        self.assertEqual(self.avisadas, [])
+        self.publicar({**self.NOV, "avisar": True})
+        self.assertEqual(self.avisadas, [self.NOV["titulo"]])
+
+    def test_las_rutas_estan_declaradas(self):
+        self.assertEqual(rutas_permisos.PERMISOS_RUTAS["buzon.buzon_novedad_publicar"], (accesos.BUZON_GESTIONAR,))
+        self.assertEqual(rutas_permisos.PERMISOS_RUTAS["buzon.buzon_novedades"], (accesos.BUZON_ENVIAR,))
+        self.assertEqual(rutas_permisos.PERMISOS_RUTAS["buzon.buzon_novedades_leer"], (accesos.BUZON_ENVIAR,))
+
+
 class Aviso(unittest.TestCase):
     def test_el_aviso_lleva_tipo_y_perfil_pero_no_el_texto_ni_es_de_sistema(self):
         enviados = []

@@ -188,3 +188,117 @@ def actualizar(doc_id, datos, por):
     except Exception as e:
         logger.error(f"[buzon] No se pudo actualizar {doc_id}: {e}")
         raise ErrorBuzon("No se pudo guardar el cambio", 503)
+
+
+# ── Novedades: el propietario publica cada mejora o reparación desplegada y cada persona la ve (y la marca leída) ──────────────────────────────────────────
+COLECCION_NOVEDADES = "buzon_novedades"
+TIPOS_NOVEDAD = {"mejora": "✨ Mejora", "reparacion": "🔧 Reparación"}
+MAX_TITULO = 120
+MAX_NOVEDADES = 200
+
+
+def _col_novedades():
+    return config.db.collection(COLECCION_NOVEDADES) if config.db is not None else None
+
+
+def _huella(perfil_id, nombre):
+    import hashlib
+    return hashlib.sha1(clave_persona(perfil_id, nombre).encode("utf-8")).hexdigest()[:12]
+
+
+def _novedad_publica(doc_id, d, perfil, nombre):
+    leida = _huella(perfil.id, nombre) in (d.get("leidas") or {})
+    salida = {"id": doc_id, "ts": d.get("ts", ""), "titulo": d.get("titulo", ""), "texto": d.get("texto", ""), "tipo": d.get("tipo", ""), "leida": leida}
+    if d.get("entrada_id"):
+        salida["entrada_id"] = d["entrada_id"]
+    if perfil.tiene("buzon.gestionar"):
+        salida["perfiles"] = d.get("perfiles") or []
+    return salida
+
+
+def publicar_novedad(datos, por, avisar_perfil=None):
+    """El propietario publica una novedad. `perfiles`: a quién va dirigida (el propietario siempre la ve). `entrada_id`: la entrada del buzón que la originó, que pasa a «hecho»."""
+    col = _col_novedades()
+    if col is None:
+        raise ErrorBuzon("El buzón no está disponible ahora mismo", 503)
+    tipo = str(datos.get("tipo") or "").strip()
+    if tipo not in TIPOS_NOVEDAD:
+        raise ErrorBuzon("Elige el tipo: mejora o reparacion")
+    titulo = " ".join(str(datos.get("titulo") or "").split())[:MAX_TITULO]
+    texto = _limpio(datos.get("texto"), MAX_TEXTO)
+    if len(titulo) < 5 or len(texto) < 5:
+        raise ErrorBuzon("Hace falta un título y una explicación en lenguaje llano")
+    for campo in (titulo, texto):
+        motivo = _sensible(campo)
+        if motivo:
+            raise ErrorBuzon(f"La novedad no puede llevar datos de huéspedes, códigos ni claves ({motivo})")
+    from services import accesos
+    pedidos = datos.get("perfiles") or ["propietario"]
+    if not isinstance(pedidos, list) or any(p not in accesos.PERFILES for p in pedidos):
+        raise ErrorBuzon("Perfiles no válidos")
+    perfiles = sorted(set(pedidos) | {"propietario"})
+    entrada_id = str(datos.get("entrada_id") or "")
+    instante = datetime.now(timezone.utc)
+    doc_id = instante.strftime("%Y%m%d%H%M%S") + "-" + uuid.uuid4().hex[:6]
+    if entrada_id:
+        entrada = _col().document(entrada_id)
+        if not getattr(entrada.get(), "exists", False):
+            raise ErrorBuzon("No se encuentra la entrada del buzón que originó la novedad", 404)
+    doc = {"ts": instante.isoformat(timespec="seconds"), "titulo": titulo, "texto": texto, "tipo": tipo, "perfiles": perfiles, "entrada_id": entrada_id,
+           "publicado_por": str(por or "")[:40], "leidas": {}}
+    try:
+        col.document(doc_id).set(doc)
+        if entrada_id:
+            entrada.update({"estado": "hecho", "novedad_id": doc_id, "actualizado": doc["ts"]})
+    except Exception as e:
+        logger.error(f"[buzon] No se pudo publicar la novedad: {e}")
+        raise ErrorBuzon("No se pudo guardar la novedad", 503)
+    if datos.get("avisar"):
+        _avisar_novedad(titulo)
+    return doc_id
+
+
+def _avisar_novedad(titulo):
+    def _enviar():
+        try:
+            from services.whatsapp import enviar_whatsapp_callmebot
+            enviar_whatsapp_callmebot(f"📬 ALCHOMES — Novedad en la app: {titulo}. Ábrela en el Buzón.")
+        except Exception as e:
+            logger.error(f"[buzon] No se pudo avisar de la novedad: {e}")
+    threading.Thread(target=_enviar, daemon=True).start()
+
+
+def listar_novedades(perfil, nombre, solo_no_leidas=False):
+    """Las novedades que le corresponden a esta persona (el propietario, todas), de la más reciente a la más antigua."""
+    col = _col_novedades()
+    if col is None:
+        return []
+    try:
+        docs = [(d.id, d.to_dict() or {}) for d in col.stream()]
+    except Exception as e:
+        logger.error(f"[buzon] No se pudieron leer las novedades: {e}")
+        raise ErrorBuzon("El buzón no está disponible ahora mismo", 503)
+    docs = [(i, d) for i, d in docs if perfil.id in (d.get("perfiles") or []) or perfil.tiene("buzon.gestionar")]
+    docs.sort(key=lambda x: x[1].get("ts", ""), reverse=True)
+    filas = [_novedad_publica(i, d, perfil, nombre) for i, d in docs[:MAX_NOVEDADES]]
+    return [f for f in filas if not f["leida"]] if solo_no_leidas else filas
+
+
+def marcar_leidas(perfil, nombre, ids=None):
+    """Marca como leídas las novedades indicadas (o todas las de esta persona si `ids` es None). Devuelve cuántas cambió."""
+    col = _col_novedades()
+    if col is None:
+        raise ErrorBuzon("El buzón no está disponible ahora mismo", 503)
+    huella, ahora, cambiadas = _huella(perfil.id, nombre), datetime.now(timezone.utc).isoformat(timespec="seconds"), 0
+    for fila in listar_novedades(perfil, nombre, solo_no_leidas=True):
+        if ids is not None and fila["id"] not in ids:
+            continue
+        try:
+            ref = col.document(fila["id"])
+            leidas = dict((ref.get().to_dict() or {}).get("leidas") or {})
+            leidas[huella] = ahora
+            ref.update({"leidas": leidas})
+            cambiadas += 1
+        except Exception as e:
+            logger.error(f"[buzon] No se pudo marcar leída {fila['id']}: {e}")
+    return cambiadas

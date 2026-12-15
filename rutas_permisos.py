@@ -80,6 +80,9 @@ PERMISOS_RUTAS = {
     "buzon.buzon_crear": (a.BUZON_ENVIAR,),
     "buzon.buzon_listar": (a.BUZON_ENVIAR,),
     "buzon.buzon_estado": (a.BUZON_GESTIONAR,),
+    "buzon.buzon_novedades": (a.BUZON_ENVIAR,),
+    "buzon.buzon_novedad_publicar": (a.BUZON_GESTIONAR,),
+    "buzon.buzon_novedades_leer": (a.BUZON_ENVIAR,),
     # Entrenamiento: entrevista a Ione (solo el propietario)
     "entrenamiento.temas": (a.ENTRENAMIENTO,),
     "entrenamiento.sesion": (a.ENTRENAMIENTO,),

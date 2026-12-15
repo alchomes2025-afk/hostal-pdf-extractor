@@ -1180,6 +1180,7 @@ function aplicarSesion(d) {
   // El nombre que fija el servidor (Ione/Adrián por dispositivo, Hermann, el sustituto) vale para esta sesión y NO se guarda en el dispositivo: quien entre
   // luego con otro PIN en el mismo dispositivo no hereda el nombre.
   USER_NAME = d.nombre || localStorage.getItem(USER_NAME_KEY) || "";
+  setTimeout(bzContador, 300);
 }
 
 async function pedirNombreSustituto(error, auditado) {
@@ -4368,16 +4369,79 @@ function abrirBuzon() {
   const cerrar = emEl("button", "", "✕", cab);
   cerrar.type = "button";
   cerrar.style.cssText = "background:none;border:none;color:#fff;font-size:20px;cursor:pointer";
-  cerrar.onclick = () => fondo.remove();
+  cerrar.onclick = () => { fondo.remove(); bzContador(); };
   const cuerpo = emEl("div", "", null, fondo);
   cuerpo.style.cssText = "flex:1;overflow:auto;padding:14px";
   cuerpo.id = "bz-cuerpo";
   bzPintar(cuerpo, false);
 }
+// Contador de novedades sin leer en el botón 📬 (el servidor decide cuáles te corresponden).
+async function bzContador() {
+  const d = await bzApi("/novedades?no_leidas=1");
+  const n = d.ok ? d.sin_leer : 0;
+  ["btn-buzon", "lc-buzon"].forEach((id) => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.dataset.base = el.dataset.base || el.textContent;
+    el.textContent = n ? `${el.dataset.base} (${n})` : el.dataset.base;
+  });
+}
+async function bzNovedades(cuerpo, puedePublicar) {
+  const d = await bzApi("/novedades");
+  const caja = emEl("div", "", null, cuerpo);
+  caja.id = "bz-novedades";
+  caja.style.cssText = "margin-bottom:14px";
+  emEl("h3", "", "Novedades de la app", caja).style.cssText = "margin:0 0 8px;font-size:15px";
+  const lista = d.ok ? d.novedades : [];
+  if (!lista.length) emEl("p", "", d.ok ? "Todavía no hay novedades." : (d.error || "No se han podido cargar las novedades."), caja).style.fontSize = "13px";
+  lista.forEach((n) => {
+    const f = emEl("div", "bz-novedad", null, caja);
+    f.style.cssText = `border:1.5px solid ${n.leida ? "#e2e2e2" : "#1d3557"};border-radius:12px;padding:10px;margin-bottom:8px;background:${n.leida ? "#fff" : "#f1f6ff"}`;
+    emEl("div", "", `${n.leida ? "" : "🆕 "}${(d.tipos[n.tipo] || n.tipo)} · ${(n.ts || "").slice(0, 10)}`, f).style.cssText = "font-size:12px;color:#555";
+    emEl("div", "", n.titulo, f).style.cssText = "font-weight:700;font-size:14px";
+    emEl("div", "", n.texto, f).style.cssText = "white-space:pre-wrap;font-size:14px;margin-top:2px";
+  });
+  if (lista.some((n) => !n.leida)) {
+    const leer = emEl("button", "", "Marcar todas como leídas", caja);
+    leer.type = "button"; leer.id = "bz-leer";
+    leer.style.cssText = "padding:8px 12px;border-radius:10px;border:1.5px solid #ccc;background:#fff;font-weight:700;cursor:pointer;margin-bottom:8px";
+    leer.onclick = async () => { await bzApi("/novedades/leer", {method: "POST", body: "{}"}); bzPintar(cuerpo, false); };
+  }
+  if (puedePublicar) {
+    const det = emEl("details", "", null, caja);
+    emEl("summary", "", "➕ Publicar una novedad", det).style.cssText = "font-weight:700;cursor:pointer;margin:6px 0";
+    const tipo = emEl("select", "", null, det); tipo.id = "bz-n-tipo";
+    [["mejora", "✨ Mejora"], ["reparacion", "🔧 Reparación"]].forEach(([k, v]) => { emEl("option", "", v, tipo).value = k; });
+    const titulo = emEl("input", "", null, det); titulo.id = "bz-n-titulo"; titulo.maxLength = 120; titulo.placeholder = "Título";
+    const texto = emEl("textarea", "", null, det); texto.id = "bz-n-texto"; texto.rows = 3; texto.maxLength = 1000; texto.placeholder = "Explícalo en lenguaje llano";
+    [tipo, titulo, texto].forEach((e) => { e.style.cssText = "width:100%;box-sizing:border-box;padding:9px;margin-bottom:6px;border-radius:8px;border:1.5px solid #ccc;font-size:14px"; });
+    const perfiles = emEl("div", "", null, det);
+    perfiles.style.cssText = "font-size:13px;margin-bottom:6px";
+    emEl("div", "", "Va dirigida a (el propietario siempre la ve):", perfiles);
+    const marcas = [["gestor", "Gestor"], ["gestor_primavera", "Gestor Primavera"], ["sustituto", "Sustituto"], ["limpieza", "Limpieza"]].map(([k, v]) => {
+      const l = emEl("label", "", null, perfiles); l.style.cssText = "display:inline-block;margin-right:10px";
+      const c = emEl("input", "", null, l); c.type = "checkbox"; c.value = k;
+      l.appendChild(document.createTextNode(" " + v));
+      return c;
+    });
+    const msg = emEl("div", "", null, det); msg.style.cssText = "font-size:13px;color:#b00020;min-height:16px";
+    const pub = emEl("button", "", "Publicar", det);
+    pub.type = "button"; pub.id = "bz-n-publicar";
+    pub.style.cssText = "padding:10px 14px;border-radius:10px;border:none;background:#1d3557;color:#fff;font-weight:700;cursor:pointer";
+    pub.onclick = async () => {
+      pub.disabled = true;
+      const r = await bzApi("/novedades", {method: "POST", body: JSON.stringify({tipo: tipo.value, titulo: titulo.value, texto: texto.value, perfiles: ["propietario"].concat(marcas.filter((c) => c.checked).map((c) => c.value))})});
+      pub.disabled = false;
+      if (!r.ok) { msg.textContent = r.error || "No se ha podido publicar."; return; }
+      bzPintar(cuerpo, false);
+    };
+  }
+}
 async function bzPintar(cuerpo, todas) {
   cuerpo.textContent = "";
   const d = await bzApi(todas ? "?todas=1" : "");
   if (!d.ok) { emEl("p", "", d.error || "No se ha podido cargar el buzón.", cuerpo); return; }
+  await bzNovedades(cuerpo, d.puede_gestionar);
   const aviso = emEl("p", "", "Cuéntanos un fallo, una mejora o una duda de la app. No escribas datos de huéspedes (nombres, teléfonos, correos) ni códigos o claves.", cuerpo);
   aviso.style.cssText = "background:#fff7e0;border-radius:10px;padding:10px;font-size:13px;margin:0 0 12px";
   const tipo = emEl("select", "", null, cuerpo);
