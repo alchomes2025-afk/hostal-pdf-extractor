@@ -307,9 +307,12 @@ class Asistente(Base):
             self.assertFalse(self._preguntar(perfil, finanzas=True)["finanzas"], perfil)
         self.assertFalse(self._preguntar("gestor", pregunta="¿cuánto ganamos?", mensajes=None)["finanzas"] if False else self._preguntar("gestor", finanzas=True)["finanzas"])
 
-    def test_la_limpiadora_no_usa_el_asistente(self):
-        r = self.c.post("/mobile/assistant", json={"mensajes": [{"role": "user", "content": "hola"}]}, headers=cab("limpieza"))
-        self.assertEqual(r.status_code, 403)
+    def test_la_limpiadora_usa_solo_el_asistente_acotado(self):
+        ctx = self._preguntar("limpieza")
+        self.assertTrue(ctx["limpieza"])
+        self.assertFalse(any(ctx[k] for k in ("es_admin", "finanzas", "emergencia", "operativa", "contacto", "sistema", "alcance_completo")))
+        for perfil in ("gestor", "sustituto", "propietario"):
+            self.assertFalse(self._preguntar(perfil)["limpieza"], perfil)
 
     def test_herramientas_y_reglas_segun_el_perfil(self):
         def nombres(ctx):
