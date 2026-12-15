@@ -17,6 +17,7 @@ from mobile_routes import mobile_bp
 from mobile_facturas import facturas_bp
 from mobile_limpieza import limpieza_bp
 from mobile_operativa import operativa_bp
+from mobile_buzon import buzon_bp
 from mobile_entrenamiento import entrenamiento_bp
 from mobile_historial import sustitucion_bp
 
@@ -42,6 +43,7 @@ app.register_blueprint(mobile_bp)
 app.register_blueprint(facturas_bp)
 app.register_blueprint(limpieza_bp)
 app.register_blueprint(operativa_bp)
+app.register_blueprint(buzon_bp)
 app.register_blueprint(entrenamiento_bp)
 app.register_blueprint(sustitucion_bp)
 for _bp in (

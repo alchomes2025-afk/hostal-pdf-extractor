@@ -37,6 +37,8 @@ estos valores por defecto. En memoria solo se conserva su hash (PBKDF2-SHA256, s
 | `limpieza.ver_incidencias` | ✔ | ✔ | | | |
 | `limpieza.calendario` / `limpieza.marcar` | | | | | ✔ |
 | `huespedes.contacto` (el asistente da el CORREO de un huésped con `buscar_huesped`; nunca teléfono) | ✔ | ✔ | ✔ | | |
+| `buzon.enviar` (Buzón de sugerencias: dejar y ver SUS entradas) | ✔ | ✔ | ✔ | ✔ | ✔ |
+| `buzon.gestionar` (ver todas, cambiar estado y responder) | ✔ | | | | |
 | `sistema.diagnostico` | ✔ | | | | |
 
 ## Quién es cada persona
