@@ -56,3 +56,37 @@ def buzon_estado():
         return _error(e)
     logger.info(f"[buzon] Entrada {entrada['id']} → {entrada['estado']} por {nombre_actual() or perfil_actual().id}")
     return jsonify({"ok": True, "entrada": entrada})
+
+
+@buzon_bp.route("/novedades", methods=["GET"])
+def buzon_novedades():
+    solo = request.args.get("no_leidas") in ("1", "true")
+    try:
+        filas = buzon.listar_novedades(perfil_actual(), nombre_actual(), solo_no_leidas=solo)
+        sin_leer = len(filas) if solo else len([f for f in filas if not f["leida"]])
+    except buzon.ErrorBuzon as e:
+        return _error(e)
+    return jsonify({"ok": True, "novedades": filas, "sin_leer": sin_leer, "tipos": buzon.TIPOS_NOVEDAD})
+
+
+@buzon_bp.route("/novedades", methods=["POST"])
+def buzon_novedad_publicar():
+    datos = request.get_json(silent=True) or {}
+    try:
+        doc_id = buzon.publicar_novedad(datos, nombre_actual() or perfil_actual().nombre)
+    except buzon.ErrorBuzon as e:
+        return _error(e)
+    return jsonify({"ok": True, "id": doc_id})
+
+
+@buzon_bp.route("/novedades/leer", methods=["POST"])
+def buzon_novedades_leer():
+    datos = request.get_json(silent=True) or {}
+    ids = datos.get("ids")
+    if ids is not None and not (isinstance(ids, list) and all(isinstance(i, str) for i in ids)):
+        return jsonify({"ok": False, "error": "ids no válidos"}), 400
+    try:
+        n = buzon.marcar_leidas(perfil_actual(), nombre_actual(), ids)
+    except buzon.ErrorBuzon as e:
+        return _error(e)
+    return jsonify({"ok": True, "marcadas": n})
